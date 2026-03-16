@@ -46,7 +46,7 @@ function requireEscrow(value: Escrow | null, escrowId: bigint): Escrow {
 export async function run(provider: NetworkProvider, args?: string[]) {
     const ui = provider.ui();
     const network = provider.network();
-    const contractAddress = resolveAgentEscrowAddress();
+    const contractAddress = resolveAgentEscrowAddress(network);
     printScriptHeader(provider, 'MultiActorSmoke', contractAddress, ui);
 
     const client = createTonClientFromEnv();

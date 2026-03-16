@@ -9,7 +9,7 @@ export async function runSettleApproveExample(
     requesterSender: Sender,
     escrowId: bigint,
 ) {
-    const contractAddress = getAgentEscrowAddress();
+    const contractAddress = getAgentEscrowAddress('testnet');
     const client = AgentEscrowClient.fromAddress(contractAddress, provider, { sender: requesterSender });
 
     const result = await client.approveDelivery(escrowId);

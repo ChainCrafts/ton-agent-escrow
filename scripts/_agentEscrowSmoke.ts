@@ -10,8 +10,9 @@ import {
     STATUS_REFUNDED,
     type Escrow,
 } from '../build/AgentEscrow/AgentEscrow_AgentEscrow';
+import { getAgentEscrowAddress } from '../sdk/src/deployment';
+import type { AgentEscrowNetwork } from '../sdk/src/config/contracts';
 
-const CANONICAL_AGENT_ESCROW_ADDRESS = 'kQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_Onk5';
 const UINT256_MAX = (1n << 256n) - 1n;
 const TRANSACTION_VERIFY_LIMIT = 20;
 
@@ -57,13 +58,16 @@ export function parseAddressOrThrow(value: string, fieldName: string): Address {
     }
 }
 
-export function resolveAgentEscrowAddress(): Address {
-    const raw = readEnv('AGENT_ESCROW_ADDRESS') ?? CANONICAL_AGENT_ESCROW_ADDRESS;
-    return parseAddressOrThrow(raw, 'AGENT_ESCROW_ADDRESS');
+function toDeploymentNetwork(network: string): AgentEscrowNetwork {
+    return network === 'mainnet' ? 'mainnet' : 'testnet';
+}
+
+export function resolveAgentEscrowAddress(network = 'testnet'): Address {
+    return getAgentEscrowAddress(toDeploymentNetwork(network));
 }
 
 export function openAgentEscrow(provider: NetworkProvider) {
-    const address = resolveAgentEscrowAddress();
+    const address = resolveAgentEscrowAddress(provider.network());
     return {
         address,
         contract: provider.open(AgentEscrow.fromAddress(address)),

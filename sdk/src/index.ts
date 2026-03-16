@@ -1,6 +1,7 @@
 export * from './types';
 export * from './errors';
 export * from './utils';
+export * from './config/contracts';
 export * from './contract';
 export * from './deployment';
 export * from './read';

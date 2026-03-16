@@ -5,7 +5,6 @@ import {
     STATUS_COMPLETED,
     STATUS_CREATED,
     STATUS_DELIVERED,
-    STATUS_DISPUTED,
     STATUS_REFUNDED,
     type AcceptEscrow as ContractAcceptEscrow,
     type ApproveDelivery as ContractApproveDelivery,
@@ -37,7 +36,6 @@ export {
     STATUS_COMPLETED,
     STATUS_CREATED,
     STATUS_DELIVERED,
-    STATUS_DISPUTED,
     STATUS_REFUNDED,
 };
 

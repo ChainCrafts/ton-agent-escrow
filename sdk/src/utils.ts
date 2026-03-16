@@ -4,7 +4,6 @@ import {
     STATUS_COMPLETED,
     STATUS_CREATED,
     STATUS_DELIVERED,
-    STATUS_DISPUTED,
     STATUS_REFUNDED,
     type Escrow as ContractEscrow,
 } from '../../build/AgentEscrow/AgentEscrow_AgentEscrow';
@@ -43,7 +42,6 @@ export function statusFromCode(statusCode: bigint): EscrowStatus {
     if (statusCode === STATUS_DELIVERED) return EscrowStatus.Delivered;
     if (statusCode === STATUS_COMPLETED) return EscrowStatus.Completed;
     if (statusCode === STATUS_REFUNDED) return EscrowStatus.Refunded;
-    if (statusCode === STATUS_DISPUTED) return EscrowStatus.Disputed;
     return EscrowStatus.Unknown;
 }
 

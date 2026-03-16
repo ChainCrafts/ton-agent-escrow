@@ -1,13 +1,18 @@
+import { getConfiguredAgentEscrowAddress, getConfiguredAgentEscrowDeployment } from '../../../sdk/src/config/contracts';
+
 export interface AgentEscrowDemoConfig {
     address: string;
     network: string;
     tonviewerUrl: string;
 }
 
+const CANONICAL_TESTNET_ADDRESS = getConfiguredAgentEscrowAddress('testnet');
+const CANONICAL_TESTNET_DEPLOYMENT = getConfiguredAgentEscrowDeployment('testnet');
+
 const CANONICAL_TESTNET_DEMO_CONFIG: AgentEscrowDemoConfig = {
-    address: 'kQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_Onk5',
+    address: CANONICAL_TESTNET_ADDRESS,
     network: 'testnet',
-    tonviewerUrl: 'https://testnet.tonviewer.com/kQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_Onk5',
+    tonviewerUrl: CANONICAL_TESTNET_DEPLOYMENT.tonviewerUrl ?? `https://testnet.tonviewer.com/${CANONICAL_TESTNET_ADDRESS}`,
 };
 
 function readEnv(name: string): string | undefined {
@@ -34,4 +39,3 @@ export const agentEscrowDemoConfig: AgentEscrowDemoConfig = {
         readEnv('AGENT_ESCROW_TONVIEWER_URL') ??
         CANONICAL_TESTNET_DEMO_CONFIG.tonviewerUrl,
 };
-

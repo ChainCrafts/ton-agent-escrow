@@ -77,6 +77,23 @@ agent-escrow/
 
 Note: Contract/SDK/demo app code is intentionally scaffold-level in Day 1.
 
+## Canonical Demo Deployment (Testnet)
+
+The stable default demo target is the real deployed AgentEscrow testnet contract:
+
+- Address: `kQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_Onk5`
+- Network: `testnet`
+
+Source of truth for network addresses:
+- `sdk/src/config/contracts.ts`
+
+Runtime helpers used by SDK/examples/scripts:
+- `sdk/src/deployment.ts`
+  - `getAgentEscrowAddress()`
+  - `getAgentEscrowAddress('testnet')`
+
+Blueprint demo scripts read this configured deployment by default (with `AGENT_ESCROW_ADDRESS` override support), and sandbox/local tests keep using local/sandbox deployment flows.
+
 ## Use Cases
 
 - AI data-enrichment agent paid per completed batch

@@ -9,7 +9,7 @@ export async function runSettleTimeoutExample(
     providerSender: Sender,
     escrowId: bigint,
 ) {
-    const contractAddress = getAgentEscrowAddress();
+    const contractAddress = getAgentEscrowAddress('testnet');
     const client = AgentEscrowClient.fromAddress(contractAddress, provider, { sender: providerSender });
 
     const result = await client.claimTimeoutRelease(escrowId);

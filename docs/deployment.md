@@ -7,8 +7,8 @@
 
 ## Canonical Deployment
 
-- Contract address: `kQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_Onk5`
-- Explorer URL: `https://testnet.tonviewer.com/kQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_Onk5`
+- Contract address source: `sdk/src/config/contracts.ts` -> `AGENT_ESCROW_DEPLOYMENTS.testnet.address`
+- Explorer URL source: `sdk/src/config/contracts.ts` -> `AGENT_ESCROW_DEPLOYMENTS.testnet.tonviewerUrl`
 - Deploy script: `deployAgentEscrow.ts`
 - Deployment date: `2026-03-15`
 - Wallet used: `Tonkeeper / kQD0Fx2XmbJME9W8pZfRNUraYhBzTa0v3kp8_aqma6s623h4`
@@ -22,9 +22,13 @@ From this deployment onward, the contract address/interface are treated as froze
 
 - Root env vars: `.env`
 - Env template: `.env.example`
-- SDK deployment source: `sdk/src/deployment.ts`
+- Canonical network registry: `sdk/src/config/contracts.ts`
+- SDK deployment resolver/helpers: `sdk/src/deployment.ts`
 - Demo app deployment source: `apps/demo-web/lib/agentEscrowConfig.ts`
 - This record: `docs/deployment.md`
+
+The configured demo baseline is now the canonical `testnet` entry in `sdk/src/config/contracts.ts`.
+SDK examples use `getAgentEscrowAddress('testnet')`, and Blueprint scripts resolve via `scripts/_agentEscrowSmoke.ts` -> `sdk/src/deployment.ts`.
 
 ## Deploy Command
 
@@ -36,10 +40,12 @@ npx blueprint run deployAgentEscrow --testnet --tonconnect --tonviewer
 
 ## Post-Deploy Verification
 
-1. Open the Tonviewer link and confirm contract is deployed on `testnet`.
-2. Confirm `.env` and `.env.example` contain the same contract address and network.
-3. Confirm SDK reads deployment values from `sdk/src/deployment.ts` (`getAgentEscrowDeployment` / `getAgentEscrowAddress`).
-4. Confirm demo app reads deployment values from `apps/demo-web/lib/agentEscrowConfig.ts`.
+1. Open the Tonviewer URL from `sdk/src/config/contracts.ts` (`AGENT_ESCROW_DEPLOYMENTS.testnet.tonviewerUrl`) and confirm deployment on `testnet`.
+2. Confirm local `.env` overrides are set only if you intentionally want to override canonical defaults (`.env.example` leaves address/url empty by design).
+3. Confirm canonical testnet deployment is set in `sdk/src/config/contracts.ts`.
+4. Confirm SDK reads deployment values from `sdk/src/deployment.ts` (`getAgentEscrowDeployment` / `getAgentEscrowAddress`).
+5. Confirm Blueprint scripts resolve through `scripts/_agentEscrowSmoke.ts` and target the same configured address by default.
+6. Confirm demo app reads deployment values from `apps/demo-web/lib/agentEscrowConfig.ts`.
 
 ## Smoke Test Scripts (Blueprint)
 

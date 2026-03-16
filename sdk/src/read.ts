@@ -8,6 +8,9 @@ export async function readEscrowCount(context: AgentEscrowContext): Promise<bigi
 export async function readEscrow(context: AgentEscrowContext, escrowId: EscrowId): Promise<EscrowRecord> {
     assertEscrowId(escrowId);
     const raw = await context.contract.getGetEscrow(context.provider, escrowId);
+    if (!raw) {
+        throw new Error(`Escrow ${escrowId.toString()} not found`);
+    }
     return mapContractEscrow(raw);
 }
 

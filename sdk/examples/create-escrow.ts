@@ -5,7 +5,7 @@ import { AgentEscrowClient, getAgentEscrowAddress } from '../src';
  * Creates a new escrow and locks funds (amount is attached value).
  */
 export async function runCreateEscrowExample(provider: ContractProvider, requesterSender: Sender) {
-    const contractAddress = getAgentEscrowAddress();
+    const contractAddress = getAgentEscrowAddress('testnet');
     const providerAddress = Address.parse(process.env.ESCROW_PROVIDER_ADDRESS ?? '');
 
     const client = AgentEscrowClient.fromAddress(contractAddress, provider, { sender: requesterSender });

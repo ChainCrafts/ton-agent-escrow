@@ -22,6 +22,8 @@ TypeScript SDK for interacting with the AgentEscrow TON smart contract without h
 sdk/
   src/
     index.ts
+    config/
+      contracts.ts
     client.ts
     contract.ts
     deployment.ts
@@ -60,19 +62,25 @@ You need:
 import { AgentEscrowClient, getAgentEscrowAddress } from './src';
 
 const client = AgentEscrowClient.fromAddress(
-  getAgentEscrowAddress(),
+  getAgentEscrowAddress('testnet'),
   provider,
   { sender }
 );
 ```
 
-Deployment values are resolved from env first and fall back to the pinned testnet deployment in `src/deployment.ts`:
+Canonical network deployments are defined in `src/config/contracts.ts` (currently testnet + mainnet placeholder).
+
+Deployment values are resolved from env first and fall back to the configured network deployment via `src/deployment.ts`:
 - `AGENT_ESCROW_ADDRESS`
 - `AGENT_ESCROW_NETWORK`
 - `AGENT_ESCROW_DEPLOY_SCRIPT`
 - `AGENT_ESCROW_DEPLOY_DATE`
 - `AGENT_ESCROW_TONVIEWER_URL`
 - `AGENT_ESCROW_DEPLOY_WALLET`
+
+Helper examples:
+- `getAgentEscrowAddress()` -> env-aware default network address (default network is `testnet`)
+- `getAgentEscrowAddress('testnet')` -> explicit testnet address path for demos/examples
 
 You can switch sender per role (requester/provider):
 
