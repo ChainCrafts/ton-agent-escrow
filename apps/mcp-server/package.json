@@ -1,0 +1,27 @@
+{
+  "name": "@agent-escrow/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MVP MCP server for AgentEscrow tools on TON testnet",
+  "main": "dist/apps/mcp-server/src/index.js",
+  "types": "dist/apps/mcp-server/src/index.d.ts",
+  "scripts": {
+    "dev": "ts-node --project tsconfig.json src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/apps/mcp-server/src/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.18.0",
+    "@ton/core": "~0",
+    "@ton/crypto": "^3.3.0",
+    "@ton/ton": ">=16.2.2 <17.0.0",
+    "dotenv": "^16.4.7",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.17.2",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.2"
+  }
+}

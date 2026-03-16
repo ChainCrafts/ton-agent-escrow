@@ -7,3 +7,4 @@ export * from './deployment';
 export * from './read';
 export * from './write';
 export * from './client';
+export * from './agentEscrow';
