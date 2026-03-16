@@ -1,33 +1,123 @@
-import type { EscrowTerms, EscrowView } from './types';
+import type { ContractProvider, Sender } from '@ton/core';
+import { createAgentEscrowContext, createAgentEscrowContextFromContract } from './contract';
+import { readEscrow, readEscrowCount, readEscrowStatus } from './read';
+import type {
+    AddressLike,
+    AgentEscrowActionResult,
+    AgentEscrowClientConfig,
+    AgentEscrowContext,
+    ApproveDeliveryParams,
+    CreateEscrowParams,
+    EscrowId,
+    EscrowRecord,
+    EscrowStatus,
+    RefundEscrowParams,
+    SubmitDeliveryParams,
+    TimeoutReleaseParams,
+    WriteOptions,
+} from './types';
+import {
+    writeAcceptEscrow,
+    writeApproveDelivery,
+    writeClaimTimeoutRelease,
+    writeCreateEscrow,
+    writeRefundEscrow,
+    writeSubmitDelivery,
+} from './write';
+import type { AgentEscrowInstance } from './contract';
 
 export class AgentEscrowClient {
-    // Day 1 scaffold only. Methods are intentionally unimplemented.
+    private readonly context: AgentEscrowContext;
 
-    async createEscrow(_terms: EscrowTerms): Promise<string> {
-        throw new Error('Not implemented: createEscrow');
+    constructor(context: AgentEscrowContext) {
+        this.context = context;
     }
 
-    async acceptEscrow(_escrowAddress: string): Promise<string> {
-        throw new Error('Not implemented: acceptEscrow');
+    static fromAddress(
+        address: AddressLike,
+        provider: ContractProvider,
+        config?: AgentEscrowClientConfig,
+    ): AgentEscrowClient {
+        return new AgentEscrowClient(createAgentEscrowContext({ address, provider, config }));
     }
 
-    async submitDeliveryProof(_escrowAddress: string, _deliveryHash: string): Promise<string> {
-        throw new Error('Not implemented: submitDeliveryProof');
+    static fromContract(
+        contract: AgentEscrowInstance,
+        provider: ContractProvider,
+        config?: AgentEscrowClientConfig,
+    ): AgentEscrowClient {
+        return new AgentEscrowClient(createAgentEscrowContextFromContract({ contract, provider, config }));
     }
 
-    async approveDelivery(_escrowAddress: string): Promise<string> {
-        throw new Error('Not implemented: approveDelivery');
+    get address() {
+        return this.context.contract.address;
     }
 
-    async claimTimeoutRelease(_escrowAddress: string): Promise<string> {
-        throw new Error('Not implemented: claimTimeoutRelease');
+    withSender(sender: Sender): AgentEscrowClient {
+        return new AgentEscrowClient({ ...this.context, sender });
     }
 
-    async refundExpired(_escrowAddress: string): Promise<string> {
-        throw new Error('Not implemented: refundExpired');
+    withProvider(provider: ContractProvider): AgentEscrowClient {
+        return new AgentEscrowClient({ ...this.context, provider });
     }
 
-    async getEscrow(_escrowAddress: string): Promise<EscrowView> {
-        throw new Error('Not implemented: getEscrow');
+    async getEscrowCount(): Promise<bigint> {
+        return await readEscrowCount(this.context);
+    }
+
+    async getEscrow(escrowId: EscrowId): Promise<EscrowRecord> {
+        return await readEscrow(this.context, escrowId);
+    }
+
+    async getEscrowStatus(escrowId: EscrowId): Promise<EscrowStatus> {
+        return await readEscrowStatus(this.context, escrowId);
+    }
+
+    async createEscrow(params: CreateEscrowParams, options?: WriteOptions): Promise<AgentEscrowActionResult> {
+        return await writeCreateEscrow(this.context, params, options);
+    }
+
+    async acceptEscrow(escrowId: EscrowId, options?: WriteOptions): Promise<AgentEscrowActionResult> {
+        return await writeAcceptEscrow(this.context, escrowId, options);
+    }
+
+    async submitDelivery(
+        params: SubmitDeliveryParams,
+        options?: WriteOptions,
+    ): Promise<AgentEscrowActionResult> {
+        return await writeSubmitDelivery(this.context, params, options);
+    }
+
+    async approveDelivery(
+        escrowIdOrParams: EscrowId | ApproveDeliveryParams,
+        options?: WriteOptions,
+    ): Promise<AgentEscrowActionResult> {
+        const params =
+            typeof escrowIdOrParams === 'bigint'
+                ? { escrowId: escrowIdOrParams }
+                : escrowIdOrParams;
+        return await writeApproveDelivery(this.context, params, options);
+    }
+
+    async claimTimeoutRelease(
+        escrowIdOrParams: EscrowId | TimeoutReleaseParams,
+        options?: WriteOptions,
+    ): Promise<AgentEscrowActionResult> {
+        const params =
+            typeof escrowIdOrParams === 'bigint'
+                ? { escrowId: escrowIdOrParams }
+                : escrowIdOrParams;
+        return await writeClaimTimeoutRelease(this.context, params, options);
+    }
+
+    async refundEscrow(
+        escrowIdOrParams: EscrowId | RefundEscrowParams,
+        options?: WriteOptions,
+    ): Promise<AgentEscrowActionResult> {
+        const params =
+            typeof escrowIdOrParams === 'bigint'
+                ? { escrowId: escrowIdOrParams }
+                : escrowIdOrParams;
+        return await writeRefundEscrow(this.context, params, options);
     }
 }

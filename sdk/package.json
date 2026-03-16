@@ -1,0 +1,23 @@
+{
+  "name": "@agent-escrow/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript SDK v1 for AgentEscrow on TON",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@ton/core": "~0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.17.2",
+    "typescript": "^5.9.2"
+  }
+}

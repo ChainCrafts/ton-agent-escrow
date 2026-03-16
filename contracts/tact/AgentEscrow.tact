@@ -1,14 +1,25 @@
 import "@stdlib/deploy";
 
-// Escrow status enum (future-proofed; only CREATED is operational in Day 2).
+// Escrow status enum.
 const STATUS_CREATED: Int = 0;
 const STATUS_ACCEPTED: Int = 1;
 const STATUS_DELIVERED: Int = 2;
 const STATUS_COMPLETED: Int = 3;
 const STATUS_REFUNDED: Int = 4;
-const STATUS_DISPUTED: Int = 5;
+// STATUS_DISPUTED (5) intentionally removed — reserved for future dispute system.
 
 const MAX_UINT64: Int = 18446744073709551615;
+
+// Gas reserve subtracted from the incoming value so that the stored amount
+// reflects what can actually be sent back. Prevents the solvency bug where
+// gas consumption during CreateEscrow makes the stored amount unreachable.
+const GAS_RESERVE: Int = ton("0.05");
+
+// Minimum escrow amount after gas reserve — prevents griefing with dust escrows.
+const MIN_ESCROW_AMOUNT: Int = ton("0.1");
+
+// Maximum approval timeout — 30 days in seconds.
+const MAX_APPROVAL_TIMEOUT: Int = 2592000;
 
 struct Escrow {
     escrowId: Int as uint64;
@@ -58,6 +69,17 @@ message RefundEscrow {
     escrowId: Int as uint64;
 }
 
+// Internal message types used as send() bodies so that bounced messages
+// carry the escrowId back for state recovery.
+message PayoutTransfer {
+    escrowId: Int as uint64;
+}
+
+message RefundTransfer {
+    escrowId: Int as uint64;
+    originalStatus: Int as uint8;
+}
+
 contract AgentEscrow with Deployable {
     nextEscrowId: Int as uint64;
     escrows: map<Int as uint64, Escrow>;
@@ -69,15 +91,18 @@ contract AgentEscrow with Deployable {
     receive(msg: CreateEscrow) {
         let requester = sender();
         let nowTs = now();
-        let lockedAmount = context().value;
+        let lockedAmount = context().value - GAS_RESERVE;
 
         // Core creation validations.
-        require(lockedAmount > 0, "Attached amount must be > 0");
+        require(lockedAmount >= MIN_ESCROW_AMOUNT, "Below minimum escrow amount");
         require(msg.provider != requester, "Requester and provider must differ");
         require(msg.acceptDeadline > nowTs, "acceptDeadline must be in the future");
         require(msg.deliveryDeadline > msg.acceptDeadline, "deliveryDeadline must be after acceptDeadline");
         require(msg.approvalTimeout > 0, "approvalTimeout must be > 0");
+        require(msg.approvalTimeout <= MAX_APPROVAL_TIMEOUT, "approvalTimeout exceeds 30 days");
         require(self.nextEscrowId < MAX_UINT64, "Escrow ID overflow");
+        require(msg.taskType != "", "taskType must be non-empty");
+        require(msg.metadataHash != "", "metadataHash must be non-empty");
 
         let escrowId = self.nextEscrowId;
         self.nextEscrowId = escrowId + 1;
@@ -185,7 +210,8 @@ contract AgentEscrow with Deployable {
             to: escrow.provider,
             value: escrow.amount,
             mode: 0,
-            bounce: false
+            bounce: true,
+            body: PayoutTransfer{escrowId: msg.escrowId}.toCell()
         });
     }
 
@@ -219,7 +245,8 @@ contract AgentEscrow with Deployable {
             to: escrow.provider,
             value: escrow.amount,
             mode: 0,
-            bounce: false
+            bounce: true,
+            body: PayoutTransfer{escrowId: msg.escrowId}.toCell()
         });
     }
 
@@ -229,6 +256,8 @@ contract AgentEscrow with Deployable {
         let escrow = escrowOpt!!;
 
         require(sender() == escrow.requester, "Only requester can refund");
+
+        let originalStatus = escrow.status;
 
         if (escrow.status == STATUS_CREATED) {
             require(now() > escrow.acceptDeadline, "acceptDeadline not passed");
@@ -259,17 +288,73 @@ contract AgentEscrow with Deployable {
             to: escrow.requester,
             value: escrow.amount,
             mode: 0,
-            bounce: false
+            bounce: true,
+            body: RefundTransfer{escrowId: msg.escrowId, originalStatus: originalStatus}.toCell()
         });
+    }
+
+    // Bounced handler for payout — reverts escrow to DELIVERED so funds stay locked
+    // and the requester/provider can retry or resolve.
+    bounced(msg: bounced<PayoutTransfer>) {
+        let escrowOpt = self.escrows.get(msg.escrowId);
+        if (escrowOpt != null) {
+            let escrow = escrowOpt!!;
+            if (escrow.status == STATUS_COMPLETED) {
+                self.escrows.set(msg.escrowId, Escrow{
+                    escrowId: escrow.escrowId,
+                    requester: escrow.requester,
+                    provider: escrow.provider,
+                    amount: escrow.amount,
+                    status: STATUS_DELIVERED,
+                    createdAt: escrow.createdAt,
+                    deliveredAt: escrow.deliveredAt,
+                    acceptDeadline: escrow.acceptDeadline,
+                    deliveryDeadline: escrow.deliveryDeadline,
+                    approvalTimeout: escrow.approvalTimeout,
+                    deliveryHash: escrow.deliveryHash,
+                    deliveryUri: escrow.deliveryUri,
+                    taskType: escrow.taskType,
+                    metadataHash: escrow.metadataHash
+                });
+            }
+        }
+    }
+
+    // Bounced handler for refund — reverts escrow to original pre-refund status.
+    bounced(msg: bounced<RefundTransfer>) {
+        let escrowOpt = self.escrows.get(msg.escrowId);
+        if (escrowOpt != null) {
+            let escrow = escrowOpt!!;
+            if (escrow.status == STATUS_REFUNDED) {
+                self.escrows.set(msg.escrowId, Escrow{
+                    escrowId: escrow.escrowId,
+                    requester: escrow.requester,
+                    provider: escrow.provider,
+                    amount: escrow.amount,
+                    status: msg.originalStatus,
+                    createdAt: escrow.createdAt,
+                    deliveredAt: escrow.deliveredAt,
+                    acceptDeadline: escrow.acceptDeadline,
+                    deliveryDeadline: escrow.deliveryDeadline,
+                    approvalTimeout: escrow.approvalTimeout,
+                    deliveryHash: escrow.deliveryHash,
+                    deliveryUri: escrow.deliveryUri,
+                    taskType: escrow.taskType,
+                    metadataHash: escrow.metadataHash
+                });
+            }
+        }
     }
 
     get fun getEscrowCount(): Int {
         return self.nextEscrowId - 1;
     }
 
-    get fun getEscrow(escrowId: Int): Escrow {
-        let escrowOpt = self.escrows.get(escrowId);
-        require(escrowOpt != null, "Escrow not found");
-        return escrowOpt!!;
+    get fun getEscrow(escrowId: Int): Escrow? {
+        return self.escrows.get(escrowId);
+    }
+
+    get fun getContractBalance(): Int {
+        return myBalance();
     }
 }
