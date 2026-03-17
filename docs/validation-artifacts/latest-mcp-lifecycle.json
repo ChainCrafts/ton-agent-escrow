@@ -1,0 +1,1685 @@
+{
+  "generatedAt": "2026-03-17T20:25:11.052Z",
+  "network": "testnet",
+  "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+  "requesterAddress": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+  "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+  "defaultSendValueNano": "50000000",
+  "rows": [
+    {
+      "scenario": "malformed TON address fails",
+      "expected": "propose_contract returns validation error",
+      "result": "PASS",
+      "evidence": "log#1 code=PROPOSE_CONTRACT_FAILED"
+    },
+    {
+      "scenario": "zero amount fails",
+      "expected": "propose_contract rejects amountTon=0",
+      "result": "PASS",
+      "evidence": "log#2 code=PROPOSE_CONTRACT_FAILED"
+    },
+    {
+      "scenario": "deliveryDeadlineUnix <= acceptDeadlineUnix fails",
+      "expected": "propose_contract rejects invalid deadline ordering",
+      "result": "PASS",
+      "evidence": "log#3 code=PROPOSE_CONTRACT_FAILED"
+    },
+    {
+      "scenario": "invalid escrowId parse fails",
+      "expected": "check_contract_status rejects escrowId=0",
+      "result": "PASS",
+      "evidence": "log#4 code=CHECK_CONTRACT_STATUS_FAILED"
+    },
+    {
+      "scenario": "happy path lifecycle",
+      "expected": "Created -> Accepted -> Delivered -> Completed",
+      "result": "PASS",
+      "evidence": "escrowId=28 logs=#5,#6,#7,#8,#9,#10,#11,#12"
+    },
+    {
+      "scenario": "requester cannot accept",
+      "expected": "accept_contract rejected when executed by requester role",
+      "result": "PASS",
+      "evidence": "escrowId=29 logs=#13,#14,#15"
+    },
+    {
+      "scenario": "provider cannot finalize",
+      "expected": "finalize_payment rejected when executed by provider role",
+      "result": "PASS",
+      "evidence": "escrowId=30 logs=#16,#17,#18,#19,#20"
+    },
+    {
+      "scenario": "submit before accept fails",
+      "expected": "submit_delivery rejected in Created state",
+      "result": "PASS",
+      "evidence": "escrowId=31 logs=#21,#22,#23"
+    },
+    {
+      "scenario": "finalize before delivery fails",
+      "expected": "finalize_payment rejected in Accepted state",
+      "result": "PASS",
+      "evidence": "escrowId=32 logs=#24,#25,#26,#27"
+    },
+    {
+      "scenario": "accept after deadline fails",
+      "expected": "accept_contract rejected after accept deadline",
+      "result": "PASS",
+      "evidence": "escrowId=33 logs=#28,#29,#30"
+    },
+    {
+      "scenario": "submit after delivery deadline fails",
+      "expected": "submit_delivery rejected after delivery deadline",
+      "result": "PASS",
+      "evidence": "escrowId=34 logs=#31,#32,#33,#34"
+    },
+    {
+      "scenario": "double accept fails",
+      "expected": "second accept_contract is rejected",
+      "result": "PASS",
+      "evidence": "escrowId=35 logs=#35,#36,#37,#38"
+    },
+    {
+      "scenario": "double finalize fails",
+      "expected": "second finalize_payment is rejected",
+      "result": "PASS",
+      "evidence": "escrowId=36 logs=#39,#40,#41,#42,#43,#44"
+    },
+    {
+      "scenario": "invalid escrowId not found fails",
+      "expected": "accept_contract rejects unknown positive escrowId",
+      "result": "PASS",
+      "evidence": "escrowId=999999999999999 log#45 code=ACCEPT_CONTRACT_FAILED"
+    }
+  ],
+  "logs": [
+    {
+      "id": 1,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:19:39.115Z",
+      "scenario": "malformed TON address fails",
+      "step": "propose with malformed provider address",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "not-a-ton-address",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773778959,
+        "deliveryDeadlineUnix": 1773779199,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778779"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "PROPOSE_CONTRACT_FAILED",
+          "message": "providerAddress is not a valid TON address: not-a-ton-address"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:19:39.116Z",
+      "scenario": "zero amount fails",
+      "step": "propose with amountTon=0",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0",
+        "acceptDeadlineUnix": 1773778959,
+        "deliveryDeadlineUnix": 1773779199,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778779"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "PROPOSE_CONTRACT_FAILED",
+          "message": "amountTon must be greater than 0"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:19:39.117Z",
+      "scenario": "deliveryDeadlineUnix <= acceptDeadlineUnix fails",
+      "step": "propose with invalid deadline ordering",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773778899,
+        "deliveryDeadlineUnix": 1773778899,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778779"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "PROPOSE_CONTRACT_FAILED",
+          "message": "deliveryDeadlineUnix must be greater than acceptDeadlineUnix"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:19:39.118Z",
+      "scenario": "invalid escrowId parse fails",
+      "step": "check status with escrowId=0",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": 0
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "CHECK_CONTRACT_STATUS_FAILED",
+          "message": "escrowId must be a positive integer"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:19:52.338Z",
+      "scenario": "happy path lifecycle",
+      "step": "propose escrow",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773778959,
+        "deliveryDeadlineUnix": 1773779199,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778779"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "28",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "28",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "27",
+          "countAfter": "28",
+          "actionEscrowId": "28"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "28",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773778786",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773778959",
+            "deliveryDeadline": "1773779199",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778779"
+          }
+        }
+      }
+    },
+    {
+      "id": 6,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:19:52.475Z",
+      "scenario": "happy path lifecycle",
+      "step": "check after create",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "28"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "28",
+        "status": "Created",
+        "escrow": {
+          "escrowId": "28",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Created",
+          "statusCode": "0",
+          "createdAt": "1773778786",
+          "deliveredAt": "0",
+          "acceptDeadline": "1773778959",
+          "deliveryDeadline": "1773779199",
+          "approvalTimeout": "300",
+          "deliveryHash": "0",
+          "deliveryUri": "",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778779"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 7,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:09.279Z",
+      "scenario": "happy path lifecycle",
+      "step": "accept escrow",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "28"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "28",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "acceptEscrow",
+          "escrowId": "28",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Accepted",
+          "escrow": {
+            "escrowId": "28",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Accepted",
+            "statusCode": "1",
+            "createdAt": "1773778786",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773778959",
+            "deliveryDeadline": "1773779199",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778779"
+          }
+        }
+      }
+    },
+    {
+      "id": 8,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:09.361Z",
+      "scenario": "happy path lifecycle",
+      "step": "check after accept",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "28"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "28",
+        "status": "Accepted",
+        "escrow": {
+          "escrowId": "28",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Accepted",
+          "statusCode": "1",
+          "createdAt": "1773778786",
+          "deliveredAt": "0",
+          "acceptDeadline": "1773778959",
+          "deliveryDeadline": "1773779199",
+          "approvalTimeout": "300",
+          "deliveryHash": "0",
+          "deliveryUri": "",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778779"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 9,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:13.562Z",
+      "scenario": "happy path lifecycle",
+      "step": "submit delivery",
+      "tool": "submit_delivery",
+      "args": {
+        "escrowId": "28",
+        "deliveryHash": "101",
+        "deliveryUri": "ipfs://mcp-validation-happy"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "28",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "submitDelivery",
+          "escrowId": "28",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Delivered",
+          "escrow": {
+            "escrowId": "28",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Delivered",
+            "statusCode": "2",
+            "createdAt": "1773778786",
+            "deliveredAt": "1773778810",
+            "acceptDeadline": "1773778959",
+            "deliveryDeadline": "1773779199",
+            "approvalTimeout": "300",
+            "deliveryHash": "101",
+            "deliveryUri": "ipfs://mcp-validation-happy",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778779"
+          }
+        }
+      }
+    },
+    {
+      "id": 10,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:13.650Z",
+      "scenario": "happy path lifecycle",
+      "step": "check after submit",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "28"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "28",
+        "status": "Delivered",
+        "escrow": {
+          "escrowId": "28",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Delivered",
+          "statusCode": "2",
+          "createdAt": "1773778786",
+          "deliveredAt": "1773778810",
+          "acceptDeadline": "1773778959",
+          "deliveryDeadline": "1773779199",
+          "approvalTimeout": "300",
+          "deliveryHash": "101",
+          "deliveryUri": "ipfs://mcp-validation-happy",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778779"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 11,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:16.294Z",
+      "scenario": "happy path lifecycle",
+      "step": "finalize payment",
+      "tool": "finalize_payment",
+      "args": {
+        "escrowId": "28"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "28",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "approveDelivery",
+          "escrowId": "28",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Completed",
+          "escrow": {
+            "escrowId": "28",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Completed",
+            "statusCode": "3",
+            "createdAt": "1773778786",
+            "deliveredAt": "1773778810",
+            "acceptDeadline": "1773778959",
+            "deliveryDeadline": "1773779199",
+            "approvalTimeout": "300",
+            "deliveryHash": "101",
+            "deliveryUri": "ipfs://mcp-validation-happy",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778779"
+          }
+        }
+      }
+    },
+    {
+      "id": 12,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:16.376Z",
+      "scenario": "happy path lifecycle",
+      "step": "check after finalize",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "28"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "28",
+        "status": "Completed",
+        "escrow": {
+          "escrowId": "28",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Completed",
+          "statusCode": "3",
+          "createdAt": "1773778786",
+          "deliveredAt": "1773778810",
+          "acceptDeadline": "1773778959",
+          "deliveryDeadline": "1773779199",
+          "approvalTimeout": "300",
+          "deliveryHash": "101",
+          "deliveryUri": "ipfs://mcp-validation-happy",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778779"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 13,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:23.007Z",
+      "scenario": "requester cannot accept",
+      "step": "propose escrow",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773778996,
+        "deliveryDeadlineUnix": 1773779236,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778816"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "29",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "29",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "28",
+          "countAfter": "29",
+          "actionEscrowId": "29"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "29",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773778822",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773778996",
+            "deliveryDeadline": "1773779236",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778816"
+          }
+        }
+      }
+    },
+    {
+      "id": 14,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:57.293Z",
+      "scenario": "requester cannot accept",
+      "step": "requester attempts accept_contract via role swap",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "29"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "STATE_CONFIRMATION_FAILED",
+          "message": "Post-action status confirmation failed (escrowId=29, expectedStatus=Accepted, lastObservedStatus=Created)"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:20:57.376Z",
+      "scenario": "requester cannot accept",
+      "step": "check status unchanged",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "29"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "29",
+        "status": "Created",
+        "escrow": {
+          "escrowId": "29",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Created",
+          "statusCode": "0",
+          "createdAt": "1773778822",
+          "deliveredAt": "0",
+          "acceptDeadline": "1773778996",
+          "deliveryDeadline": "1773779236",
+          "approvalTimeout": "300",
+          "deliveryHash": "0",
+          "deliveryUri": "",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778816"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 16,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:04.448Z",
+      "scenario": "provider cannot finalize",
+      "step": "propose escrow",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773779037,
+        "deliveryDeadlineUnix": 1773779277,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778857"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "30",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "30",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "29",
+          "countAfter": "30",
+          "actionEscrowId": "30"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "30",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773778859",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779037",
+            "deliveryDeadline": "1773779277",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778857"
+          }
+        }
+      }
+    },
+    {
+      "id": 17,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:07.109Z",
+      "scenario": "provider cannot finalize",
+      "step": "accept escrow",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "30"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "30",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "acceptEscrow",
+          "escrowId": "30",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Accepted",
+          "escrow": {
+            "escrowId": "30",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Accepted",
+            "statusCode": "1",
+            "createdAt": "1773778859",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779037",
+            "deliveryDeadline": "1773779277",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778857"
+          }
+        }
+      }
+    },
+    {
+      "id": 18,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:10.634Z",
+      "scenario": "provider cannot finalize",
+      "step": "submit delivery",
+      "tool": "submit_delivery",
+      "args": {
+        "escrowId": "30",
+        "deliveryHash": "102",
+        "deliveryUri": "ipfs://mcp-validation-provider-finalize"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "30",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "submitDelivery",
+          "escrowId": "30",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Delivered",
+          "escrow": {
+            "escrowId": "30",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Delivered",
+            "statusCode": "2",
+            "createdAt": "1773778859",
+            "deliveredAt": "1773778868",
+            "acceptDeadline": "1773779037",
+            "deliveryDeadline": "1773779277",
+            "approvalTimeout": "300",
+            "deliveryHash": "102",
+            "deliveryUri": "ipfs://mcp-validation-provider-finalize",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778857"
+          }
+        }
+      }
+    },
+    {
+      "id": 19,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:34.923Z",
+      "scenario": "provider cannot finalize",
+      "step": "provider attempts finalize_payment via role swap",
+      "tool": "finalize_payment",
+      "args": {
+        "escrowId": "30"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "STATE_CONFIRMATION_FAILED",
+          "message": "Post-action status confirmation failed (escrowId=30, expectedStatus=Completed, lastObservedStatus=Delivered)"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:35.016Z",
+      "scenario": "provider cannot finalize",
+      "step": "check status unchanged",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "30"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "30",
+        "status": "Delivered",
+        "escrow": {
+          "escrowId": "30",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Delivered",
+          "statusCode": "2",
+          "createdAt": "1773778859",
+          "deliveredAt": "1773778868",
+          "acceptDeadline": "1773779037",
+          "deliveryDeadline": "1773779277",
+          "approvalTimeout": "300",
+          "deliveryHash": "102",
+          "deliveryUri": "ipfs://mcp-validation-provider-finalize",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778857"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 21,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:47.686Z",
+      "scenario": "submit before accept fails",
+      "step": "propose escrow",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773779075,
+        "deliveryDeadlineUnix": 1773779315,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778895"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "31",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "31",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "30",
+          "countAfter": "31",
+          "actionEscrowId": "31"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "31",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773778901",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779075",
+            "deliveryDeadline": "1773779315",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778895"
+          }
+        }
+      }
+    },
+    {
+      "id": 22,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:47.791Z",
+      "scenario": "submit before accept fails",
+      "step": "submit before accept",
+      "tool": "submit_delivery",
+      "args": {
+        "escrowId": "31",
+        "deliveryHash": "103",
+        "deliveryUri": "ipfs://mcp-validation-submit-before-accept"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "INVALID_STATE_TRANSITION",
+          "message": "submit_delivery requires escrow status=Accepted. escrowId=31 currentStatus=Created"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:47.882Z",
+      "scenario": "submit before accept fails",
+      "step": "check status unchanged",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "31"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "31",
+        "status": "Created",
+        "escrow": {
+          "escrowId": "31",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Created",
+          "statusCode": "0",
+          "createdAt": "1773778901",
+          "deliveredAt": "0",
+          "acceptDeadline": "1773779075",
+          "deliveryDeadline": "1773779315",
+          "approvalTimeout": "300",
+          "deliveryHash": "0",
+          "deliveryUri": "",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778895"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 24,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:50.758Z",
+      "scenario": "finalize before delivery fails",
+      "step": "propose escrow",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773779087,
+        "deliveryDeadlineUnix": 1773779327,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778907"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "32",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "32",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "31",
+          "countAfter": "32",
+          "actionEscrowId": "32"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "32",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773778909",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779087",
+            "deliveryDeadline": "1773779327",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778907"
+          }
+        }
+      }
+    },
+    {
+      "id": 25,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:56.109Z",
+      "scenario": "finalize before delivery fails",
+      "step": "accept escrow",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "32"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "32",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "acceptEscrow",
+          "escrowId": "32",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Accepted",
+          "escrow": {
+            "escrowId": "32",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Accepted",
+            "statusCode": "1",
+            "createdAt": "1773778909",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779087",
+            "deliveryDeadline": "1773779327",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778907"
+          }
+        }
+      }
+    },
+    {
+      "id": 26,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:56.192Z",
+      "scenario": "finalize before delivery fails",
+      "step": "finalize before submit",
+      "tool": "finalize_payment",
+      "args": {
+        "escrowId": "32"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "INVALID_STATE_TRANSITION",
+          "message": "finalize_payment requires escrow status=Delivered. escrowId=32 currentStatus=Accepted"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:21:56.273Z",
+      "scenario": "finalize before delivery fails",
+      "step": "check status unchanged",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "32"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "32",
+        "status": "Accepted",
+        "escrow": {
+          "escrowId": "32",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Accepted",
+          "statusCode": "1",
+          "createdAt": "1773778909",
+          "deliveredAt": "0",
+          "acceptDeadline": "1773779087",
+          "deliveryDeadline": "1773779327",
+          "approvalTimeout": "300",
+          "deliveryHash": "0",
+          "deliveryUri": "",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778907"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 28,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:22:15.597Z",
+      "scenario": "accept after deadline fails",
+      "step": "propose escrow with short accept deadline",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773778936,
+        "deliveryDeadlineUnix": 1773778956,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778916"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "33",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "33",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "32",
+          "countAfter": "33",
+          "actionEscrowId": "33"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "33",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773778922",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773778936",
+            "deliveryDeadline": "1773778956",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778916"
+          }
+        }
+      }
+    },
+    {
+      "id": 29,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:22:57.264Z",
+      "scenario": "accept after deadline fails",
+      "step": "accept after deadline",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "33"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "STATE_CONFIRMATION_FAILED",
+          "message": "Post-action status confirmation failed (escrowId=33, expectedStatus=Accepted, lastObservedStatus=Created)"
+        }
+      }
+    },
+    {
+      "id": 30,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:22:57.344Z",
+      "scenario": "accept after deadline fails",
+      "step": "check status unchanged",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "33"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "33",
+        "status": "Created",
+        "escrow": {
+          "escrowId": "33",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Created",
+          "statusCode": "0",
+          "createdAt": "1773778922",
+          "deliveredAt": "0",
+          "acceptDeadline": "1773778936",
+          "deliveryDeadline": "1773778956",
+          "approvalTimeout": "300",
+          "deliveryHash": "0",
+          "deliveryUri": "",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778916"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 31,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:23:12.795Z",
+      "scenario": "submit after delivery deadline fails",
+      "step": "propose escrow with short delivery deadline",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773779007,
+        "deliveryDeadlineUnix": 1773779027,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773778977"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "34",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "34",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "33",
+          "countAfter": "34",
+          "actionEscrowId": "34"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "34",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773778986",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779007",
+            "deliveryDeadline": "1773779027",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778977"
+          }
+        }
+      }
+    },
+    {
+      "id": 32,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:23:15.785Z",
+      "scenario": "submit after delivery deadline fails",
+      "step": "accept before deadline",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "34"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "34",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "acceptEscrow",
+          "escrowId": "34",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Accepted",
+          "escrow": {
+            "escrowId": "34",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Accepted",
+            "statusCode": "1",
+            "createdAt": "1773778986",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779007",
+            "deliveryDeadline": "1773779027",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773778977"
+          }
+        }
+      }
+    },
+    {
+      "id": 33,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:24:15.938Z",
+      "scenario": "submit after delivery deadline fails",
+      "step": "submit after delivery deadline",
+      "tool": "submit_delivery",
+      "args": {
+        "escrowId": "34",
+        "deliveryHash": "104",
+        "deliveryUri": "ipfs://mcp-validation-submit-after-deadline"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "STATE_CONFIRMATION_FAILED",
+          "message": "Post-action status confirmation failed (escrowId=34, expectedStatus=Delivered, lastObservedStatus=Accepted)"
+        }
+      }
+    },
+    {
+      "id": 34,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:24:16.024Z",
+      "scenario": "submit after delivery deadline fails",
+      "step": "check status unchanged",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "34"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "34",
+        "status": "Accepted",
+        "escrow": {
+          "escrowId": "34",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Accepted",
+          "statusCode": "1",
+          "createdAt": "1773778986",
+          "deliveredAt": "0",
+          "acceptDeadline": "1773779007",
+          "deliveryDeadline": "1773779027",
+          "approvalTimeout": "300",
+          "deliveryHash": "0",
+          "deliveryUri": "",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773778977"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 35,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:24:36.783Z",
+      "scenario": "double accept fails",
+      "step": "propose escrow",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773779236,
+        "deliveryDeadlineUnix": 1773779476,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773779056"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "35",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "35",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "34",
+          "countAfter": "35",
+          "actionEscrowId": "35"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "35",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773779064",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779236",
+            "deliveryDeadline": "1773779476",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773779056"
+          }
+        }
+      }
+    },
+    {
+      "id": 36,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:24:39.503Z",
+      "scenario": "double accept fails",
+      "step": "accept first time",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "35"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "35",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "acceptEscrow",
+          "escrowId": "35",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Accepted",
+          "escrow": {
+            "escrowId": "35",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Accepted",
+            "statusCode": "1",
+            "createdAt": "1773779064",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779236",
+            "deliveryDeadline": "1773779476",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773779056"
+          }
+        }
+      }
+    },
+    {
+      "id": 37,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:24:39.605Z",
+      "scenario": "double accept fails",
+      "step": "accept second time",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "35"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "INVALID_STATE_TRANSITION",
+          "message": "accept_contract requires escrow status=Created. escrowId=35 currentStatus=Accepted"
+        }
+      }
+    },
+    {
+      "id": 38,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:24:39.689Z",
+      "scenario": "double accept fails",
+      "step": "check status",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "35"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "35",
+        "status": "Accepted",
+        "escrow": {
+          "escrowId": "35",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Accepted",
+          "statusCode": "1",
+          "createdAt": "1773779064",
+          "deliveredAt": "0",
+          "acceptDeadline": "1773779236",
+          "deliveryDeadline": "1773779476",
+          "approvalTimeout": "300",
+          "deliveryHash": "0",
+          "deliveryUri": "",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773779056"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 39,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:24:51.586Z",
+      "scenario": "double finalize fails",
+      "step": "propose escrow",
+      "tool": "propose_contract",
+      "args": {
+        "providerAddress": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+        "amountTon": "0.25",
+        "acceptDeadlineUnix": 1773779259,
+        "deliveryDeadlineUnix": 1773779499,
+        "approvalTimeoutSec": 300,
+        "taskType": "mcp-validation",
+        "metadataHash": "ipfs://mcp-validation-1773779079"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "36",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "createEscrow",
+          "escrowId": "36",
+          "attachedValueNano": "250000000"
+        },
+        "escrowIdResolution": {
+          "countBefore": "35",
+          "countAfter": "36",
+          "actionEscrowId": "36"
+        },
+        "postState": {
+          "status": "Created",
+          "escrow": {
+            "escrowId": "36",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Created",
+            "statusCode": "0",
+            "createdAt": "1773779082",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779259",
+            "deliveryDeadline": "1773779499",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773779079"
+          }
+        }
+      }
+    },
+    {
+      "id": 40,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:25:05.060Z",
+      "scenario": "double finalize fails",
+      "step": "accept escrow",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "36"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "36",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "acceptEscrow",
+          "escrowId": "36",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Accepted",
+          "escrow": {
+            "escrowId": "36",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Accepted",
+            "statusCode": "1",
+            "createdAt": "1773779082",
+            "deliveredAt": "0",
+            "acceptDeadline": "1773779259",
+            "deliveryDeadline": "1773779499",
+            "approvalTimeout": "300",
+            "deliveryHash": "0",
+            "deliveryUri": "",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773779079"
+          }
+        }
+      }
+    },
+    {
+      "id": 41,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:25:07.969Z",
+      "scenario": "double finalize fails",
+      "step": "submit delivery",
+      "tool": "submit_delivery",
+      "args": {
+        "escrowId": "36",
+        "deliveryHash": "105",
+        "deliveryUri": "ipfs://mcp-validation-double-finalize"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "36",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "submitDelivery",
+          "escrowId": "36",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Delivered",
+          "escrow": {
+            "escrowId": "36",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Delivered",
+            "statusCode": "2",
+            "createdAt": "1773779082",
+            "deliveredAt": "1773779107",
+            "acceptDeadline": "1773779259",
+            "deliveryDeadline": "1773779499",
+            "approvalTimeout": "300",
+            "deliveryHash": "105",
+            "deliveryUri": "ipfs://mcp-validation-double-finalize",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773779079"
+          }
+        }
+      }
+    },
+    {
+      "id": 42,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:25:10.743Z",
+      "scenario": "double finalize fails",
+      "step": "finalize first time",
+      "tool": "finalize_payment",
+      "args": {
+        "escrowId": "36"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "36",
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz",
+        "txSummary": {
+          "action": "approveDelivery",
+          "escrowId": "36",
+          "attachedValueNano": "50000000"
+        },
+        "postState": {
+          "status": "Completed",
+          "escrow": {
+            "escrowId": "36",
+            "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+            "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+            "amount": "199149200",
+            "status": "Completed",
+            "statusCode": "3",
+            "createdAt": "1773779082",
+            "deliveredAt": "1773779107",
+            "acceptDeadline": "1773779259",
+            "deliveryDeadline": "1773779499",
+            "approvalTimeout": "300",
+            "deliveryHash": "105",
+            "deliveryUri": "ipfs://mcp-validation-double-finalize",
+            "taskType": "mcp-validation",
+            "metadataHash": "ipfs://mcp-validation-1773779079"
+          }
+        }
+      }
+    },
+    {
+      "id": 43,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:25:10.828Z",
+      "scenario": "double finalize fails",
+      "step": "finalize second time",
+      "tool": "finalize_payment",
+      "args": {
+        "escrowId": "36"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "INVALID_STATE_TRANSITION",
+          "message": "finalize_payment requires escrow status=Delivered. escrowId=36 currentStatus=Completed"
+        }
+      }
+    },
+    {
+      "id": 44,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:25:10.909Z",
+      "scenario": "double finalize fails",
+      "step": "check status",
+      "tool": "check_contract_status",
+      "args": {
+        "escrowId": "36"
+      },
+      "result": {
+        "success": true,
+        "escrowId": "36",
+        "status": "Completed",
+        "escrow": {
+          "escrowId": "36",
+          "requester": "EQDtQpZ0Txd68TE58jGiQDl2aum3vFGFM03kblW-vGIlWI3G",
+          "provider": "EQCPzMmEi77L0XcxwCiv1p6BCoIsObp5-iooZ4oemqjABkBk",
+          "amount": "199149200",
+          "status": "Completed",
+          "statusCode": "3",
+          "createdAt": "1773779082",
+          "deliveredAt": "1773779107",
+          "acceptDeadline": "1773779259",
+          "deliveryDeadline": "1773779499",
+          "approvalTimeout": "300",
+          "deliveryHash": "105",
+          "deliveryUri": "ipfs://mcp-validation-double-finalize",
+          "taskType": "mcp-validation",
+          "metadataHash": "ipfs://mcp-validation-1773779079"
+        },
+        "contractAddress": "EQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_OsKz"
+      }
+    },
+    {
+      "id": 45,
+      "attempt": 1,
+      "timestamp": "2026-03-17T20:25:11.052Z",
+      "scenario": "invalid escrowId not found fails",
+      "step": "accept unknown escrow id",
+      "tool": "accept_contract",
+      "args": {
+        "escrowId": "999999999999999"
+      },
+      "result": {
+        "success": false,
+        "error": {
+          "code": "ACCEPT_CONTRACT_FAILED",
+          "message": "Escrow 999999999999999 not found"
+        }
+      }
+    }
+  ]
+}

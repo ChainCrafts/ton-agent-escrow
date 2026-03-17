@@ -1,6 +1,14 @@
 import { mnemonicToPrivateKey } from '@ton/crypto';
-import { Address, ContractProvider, Sender } from '@ton/core';
-import { TonClient, WalletContractV4 } from '@ton/ton';
+import { Address, Cell, ContractProvider, Sender } from '@ton/core';
+import { TonClient, WalletContractV4, WalletContractV5R1 } from '@ton/ton';
+
+type SupportedWalletVersion = 'v4r2' | 'v5r1';
+type WalletContractLike = {
+    readonly address: Address;
+    readonly init: { code: Cell; data: Cell };
+    sender(provider: ContractProvider, secretKey: Buffer): Sender;
+    getSeqno(provider: ContractProvider): Promise<number>;
+};
 
 export type ActorName = 'owner' | 'requester' | 'provider';
 
@@ -8,7 +16,7 @@ export type MnemonicActor = {
     name: ActorName;
     mnemonicEnvName: string;
     address: Address;
-    walletContract: WalletContractV4;
+    walletContract: WalletContractLike;
     walletProviderNoInit: ContractProvider;
     walletProviderWithInit: ContractProvider;
     senderNoInit: Sender;
@@ -19,6 +27,8 @@ export type MnemonicActor = {
 
 const DEFAULT_RPC_ENDPOINT = 'https://testnet.toncenter.com/api/v2/jsonRPC';
 const DEFAULT_WALLET_WORKCHAIN = 0;
+const DEFAULT_WALLET_VERSION = 'v4r2';
+const DEFAULT_WALLET_SUBWALLET = 0;
 const DEFAULT_RETRY_ATTEMPTS = 8;
 const DEFAULT_RETRY_BASE_MS = 1_500;
 const DEFAULT_RETRY_MAX_MS = 12_000;
@@ -57,6 +67,57 @@ function parseWalletWorkchain(): number {
         throw new Error(`Invalid AGENT_ESCROW_WALLET_WORKCHAIN: ${raw}`);
     }
     return value;
+}
+
+function parseWalletVersion(actorName: ActorName): SupportedWalletVersion {
+    const roleSpecificEnv = `AGENT_ESCROW_${actorName.toUpperCase()}_WALLET_VERSION`;
+    const raw = readEnv(roleSpecificEnv) ?? readEnv('AGENT_ESCROW_WALLET_VERSION') ?? readEnv('WALLET_VERSION');
+    if (!raw) return DEFAULT_WALLET_VERSION;
+
+    const normalized = raw.toLowerCase();
+    if (normalized === 'v4' || normalized === 'v4r2') return 'v4r2';
+    if (normalized === 'v5' || normalized === 'v5r1') return 'v5r1';
+
+    throw new Error(`Invalid wallet version "${raw}". Supported values: v4r2, v5r1.`);
+}
+
+function parseWalletSubwallet(actorName: ActorName): number {
+    const roleSpecificEnv = `AGENT_ESCROW_${actorName.toUpperCase()}_WALLET_SUBWALLET`;
+    const raw = readEnv(roleSpecificEnv) ?? readEnv('AGENT_ESCROW_WALLET_SUBWALLET');
+    if (!raw) return DEFAULT_WALLET_SUBWALLET;
+
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0) {
+        throw new Error(`Invalid wallet subwallet "${raw}". Expected a non-negative integer.`);
+    }
+
+    return value;
+}
+
+function createWalletContract(args: {
+    publicKey: Buffer;
+    workchain: number;
+    version: SupportedWalletVersion;
+    subwalletNumber: number;
+}): WalletContractLike {
+    if (args.version === 'v5r1') {
+        return WalletContractV5R1.create({
+            publicKey: args.publicKey,
+            walletId: {
+                networkGlobalId: -239,
+                context: {
+                    workchain: args.workchain,
+                    walletVersion: 'v5r1',
+                    subwalletNumber: args.subwalletNumber,
+                },
+            },
+        });
+    }
+
+    return WalletContractV4.create({
+        workchain: args.workchain,
+        publicKey: args.publicKey,
+    });
 }
 
 function parsePositiveIntEnv(name: string, fallback: number): number {
@@ -132,9 +193,11 @@ export async function loadMnemonicActor(
 ): Promise<MnemonicActor> {
     const mnemonicWords = parseMnemonicWords(readRequiredEnv(mnemonicEnvName), mnemonicEnvName);
     const keyPair = await mnemonicToPrivateKey(mnemonicWords);
-    const wallet = WalletContractV4.create({
-        workchain: parseWalletWorkchain(),
+    const wallet = createWalletContract({
         publicKey: keyPair.publicKey,
+        workchain: parseWalletWorkchain(),
+        version: parseWalletVersion(name),
+        subwalletNumber: parseWalletSubwallet(name),
     });
     const walletProviderNoInit = client.provider(wallet.address, null);
     const walletProviderWithInit = client.provider(wallet.address, wallet.init);

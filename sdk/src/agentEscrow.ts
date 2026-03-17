@@ -78,6 +78,10 @@ export class AgentEscrowSdk implements AgentEscrowFacadeApi {
         return this.withContractProvider(provider);
     }
 
+    async getEscrowCount(): Promise<bigint> {
+        return await this.client.getEscrowCount();
+    }
+
     async createEscrow(params: CreateEscrowRequest): Promise<AgentEscrowActionResult> {
         const { tx, providerAddress, ...rest } = params;
         return await this.client.createEscrow({ ...rest, provider: providerAddress }, tx);

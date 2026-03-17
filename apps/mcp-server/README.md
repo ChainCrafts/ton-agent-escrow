@@ -10,6 +10,13 @@ Thin MCP stdio server that exposes AgentEscrow lifecycle tools on TON testnet vi
 - `submit_delivery` -> provider submits proof
 - `finalize_payment` -> requester approves and releases
 
+Mutation tools (`propose_contract`, `accept_contract`, `submit_delivery`, `finalize_payment`) now include
+post-action state confirmation in responses:
+
+- `txSummary` (action + attached value)
+- `postState.status`
+- `postState.escrow`
+
 ## Example tool calls
 
 ### 1) propose_contract
@@ -90,6 +97,15 @@ Optional:
 - `AGENT_ESCROW_RPC_API_KEY`
 - `AGENT_ESCROW_ACTION_GAS_TON` (default `0.05`)
 - `AGENT_ESCROW_WALLET_WORKCHAIN` (default `0`)
+- `AGENT_ESCROW_WALLET_VERSION` (default `v4r2`; global default, also reads `WALLET_VERSION` for compatibility)
+- `AGENT_ESCROW_REQUESTER_WALLET_VERSION` (optional requester override)
+- `AGENT_ESCROW_PROVIDER_WALLET_VERSION` (optional provider override)
+- `AGENT_ESCROW_WALLET_SUBWALLET` (default `0`; global default)
+- `AGENT_ESCROW_REQUESTER_WALLET_SUBWALLET` (optional requester override)
+- `AGENT_ESCROW_PROVIDER_WALLET_SUBWALLET` (optional provider override)
+- `AGENT_ESCROW_CONFIRM_MAX_ATTEMPTS` (default `12`)
+- `AGENT_ESCROW_CONFIRM_POLL_MS` (default `1500`)
+- `AGENT_ESCROW_VALIDATION_AMOUNT_TON` (validator propose amount; default `0.25`, minimum `0.20`)
 
 ## Scripts
 
@@ -97,7 +113,43 @@ Optional:
 npm --prefix apps/mcp-server run typecheck
 npm --prefix apps/mcp-server run build
 npm --prefix apps/mcp-server run dev
+npm --prefix apps/mcp-server run validate:lifecycle
 ```
+
+## Validation workflow
+
+### 1) Local checks
+
+```bash
+# MCP + SDK type safety
+npm --prefix apps/mcp-server run typecheck
+npm --prefix sdk run typecheck
+
+# Contract + SDK + MCP tests
+npm test -- --runInBand
+```
+
+### 2) Full testnet validation matrix
+
+```bash
+npm --prefix apps/mcp-server run validate:lifecycle
+```
+
+This command runs:
+
+- happy-path lifecycle on testnet
+- critical negative role/state/deadline transitions
+- prechain MCP validation failures (malformed address, invalid amount/deadline/id)
+
+Funding note:
+
+- Validator preflight computes required requester/provider balances from matrix send counts, `AGENT_ESCROW_VALIDATION_AMOUNT_TON`, `AGENT_ESCROW_ACTION_GAS_TON`, and a fee buffer.
+- If balance is insufficient, all on-chain rows are marked `BLOCKED` before spending starts.
+
+Artifacts written:
+
+- `docs/validation-matrix.md`
+- `docs/validation-artifacts/latest-mcp-lifecycle.json`
 
 ## MVP limitations
 

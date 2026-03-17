@@ -143,6 +143,7 @@ export interface AgentEscrowFacadeApi {
     withContractProvider(contractProvider: ContractProvider): AgentEscrowFacadeApi;
     /** @deprecated Use `withContractProvider` for clarity. */
     withProvider(provider: ContractProvider): AgentEscrowFacadeApi;
+    getEscrowCount(): Promise<bigint>;
     createEscrow(params: CreateEscrowRequest): Promise<AgentEscrowActionResult>;
     acceptEscrow(params: AcceptEscrowRequest): Promise<AgentEscrowActionResult>;
     submitDelivery(params: SubmitDeliveryRequest): Promise<AgentEscrowActionResult>;

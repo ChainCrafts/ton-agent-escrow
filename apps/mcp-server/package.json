@@ -9,7 +9,8 @@
     "dev": "ts-node --project tsconfig.json src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/apps/mcp-server/src/index.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "validate:lifecycle": "ts-node --project tsconfig.json src/validateLifecycle.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.18.0",
