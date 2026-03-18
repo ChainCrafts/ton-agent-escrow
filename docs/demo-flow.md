@@ -1,84 +1,93 @@
 # Demo Flow
 
-## Demo Scenario
+Use this script for a clean live walkthrough.
 
-A requester agent needs a provider agent to perform a data enrichment task. Requester escrows 10 TON for job `JOB-42`. Provider accepts, submits delivery proof hash, and settlement occurs on-chain through deterministic rules.
+## 60-Second Script
 
-## Main Happy Path
+1. Bind requester role in chat.
+2. Bind provider role in chat.
+3. Create escrow as requester and lock funds.
+4. Accept escrow as provider.
+5. Submit delivery proof as provider.
+6. Finalize payment as requester.
+7. Read final state from chain.
 
-1. Requester creates escrow with:
-   - provider address
-   - amount: 10 TON
-   - acceptance and delivery deadlines
-   - approval timeout
-2. Provider accepts before acceptance deadline.
-3. Provider submits delivery proof hash before delivery deadline.
-4. Requester reviews off-chain output and calls `approveDelivery`.
-5. Contract transitions to `Completed` and transfers principal to provider.
+## Command Path (Telegram)
 
-## Timeout Path (Provider Protection)
+| Step | Command | Expected state |
+|---|---|---|
+| 1 | `/bind_requester` | requester role bound for current chat |
+| 2 | `/bind_provider` | provider role bound for current chat |
+| 3 | `/create <providerAddress> <amountTon> <taskType> <metadataHash>` | `Created` |
+| 4 | `/accept <escrowId>` | `Accepted` |
+| 5 | `/deliver <escrowId> <deliveryHash> <deliveryUri>` | `Delivered` |
+| 6 | `/finalize <escrowId>` | `Completed` |
+| 7 | `/status <escrowId>` | on-chain snapshot with terminal status |
 
-1. Steps 1-3 from happy path complete.
-2. Requester does not approve before `deliveredAt + approvalTimeout`.
-3. Provider calls `claimTimeoutRelease`.
-4. Contract transitions to `Completed` and releases funds to provider.
+## Happy Path Sequence
 
-## Refund Path (Requester Protection)
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Requester
+    actor Provider
+    participant Telegram as Telegram Bot
+    participant MCP as MCP Server
+    participant SDK as SDK
+    participant Contract as TON Contract
 
-### Unaccepted Refund
-1. Requester creates escrow.
-2. Provider does not accept before `acceptanceDeadline`.
-3. Requester calls `refundExpired`.
-4. Contract transitions to `Refunded` and returns principal.
+    Requester->>Telegram: /bind_requester
+    Provider->>Telegram: /bind_provider
 
-### Undelivered Refund
-1. Provider accepts escrow.
-2. Provider fails to submit delivery before `deliveryDeadline`.
-3. Requester calls `refundExpired`.
-4. Contract transitions to `Refunded` and returns principal.
+    Requester->>Telegram: /create provider amount taskType metadataHash
+    Telegram->>MCP: propose_contract
+    MCP->>SDK: createEscrow
+    SDK->>Contract: CreateEscrow
+    Contract-->>SDK: status Created
 
-## What the Judge Should See
+    Provider->>Telegram: /accept escrowId
+    Telegram->>MCP: accept_contract
+    MCP->>SDK: acceptEscrow
+    SDK->>Contract: AcceptEscrow
+    Contract-->>SDK: status Accepted
 
-- Clear role separation (Requester vs Provider)
-- On-chain state transitions in sequence
-- Deterministic settlement rules triggered by explicit conditions
-- No subjective output judgment on-chain
-- Reusable primitive positioning (not a one-off bot)
+    Provider->>Telegram: /deliver escrowId deliveryHash deliveryUri
+    Telegram->>MCP: submit_delivery
+    MCP->>SDK: submitDelivery
+    SDK->>Contract: SubmitDelivery
+    Contract-->>SDK: status Delivered
 
-## MCP Scripted Demo (Repeatable)
+    Requester->>Telegram: /finalize escrowId
+    Telegram->>MCP: finalize_payment
+    MCP->>SDK: approveDelivery
+    SDK->>Contract: ApproveDelivery
+    Contract-->>SDK: status Completed
+```
 
-Command:
+## Fallback Demo Path (No Telegram)
 
 ```bash
 npm --prefix apps/mcp-server run demo:lifecycle
 ```
 
-This command runs the same thin path used in integration:
+## Pre-Demo Checklist
 
-- MCP runtime (`createRuntime`)
-- MCP tool execution (`executeTool`)
-- SDK facade
-- contract
+- requester/provider mnemonics configured in root `.env`
+- bot token configured in `apps/tg-bot/.env`
+- bot process running: `npm --prefix apps/tg-bot run start`
+- requester and provider operators have bound their roles via `/bind_requester` and `/bind_provider`
+- `/create` providerAddress equals configured provider wallet address
 
-Step sequence:
+## What Judges Should Notice
 
-1. `propose_contract`
-2. `accept_contract`
-3. `submit_delivery`
-4. `finalize_payment`
-5. `check_contract_status`
+- strict role separation (requester vs provider)
+- bot-level access control with per-chat identity binding
+- on-chain state transitions after each action
+- no hidden backend logic in the execution path
 
-Outputs:
+## Related Docs
 
-- prints one JSON receipt per step with `action`, `escrowId`, `status`, `summary`, and `nextSuggestedAction`
-- includes `txSummary` for mutation actions
-- exits non-zero on first failure
-
-Recommended demo env defaults:
-
-- `AGENT_ESCROW_DEMO_AMOUNT_TON=0.20`
-- `AGENT_ESCROW_ACTION_GAS_TON=0.05`
-
-## 60-90 Second Pitch Demo Script
-
-"This is AgentEscrow, trustless task settlement for AI agents on TON. Here the requester opens a task and locks TON in escrow. The provider accepts and submits a delivery proof hash. If requester approves, funds release immediately. If requester is inactive, provider can claim timeout release. If provider never accepts or delivers on time, requester refunds. Every transition is deterministic and enforced by the contract state machine, with no on-chain quality guesswork. This makes AgentEscrow a reusable payment primitive for any TON-native agent workflow, not just this demo app."
+- [Root README](../README.md)
+- [Architecture](architecture.md)
+- [State Machine](state-machine.md)
+- [Validation](validation.md)

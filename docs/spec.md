@@ -1,5 +1,8 @@
 # AgentEscrow Product Spec (MVP)
 
+> Historical planning spec from the initial build phase.  
+> For the current shipped system and judge path, start with [../README.md](../README.md) and [README.md](README.md).
+
 ## 1) Overview
 
 AgentEscrow is a TON-native escrow primitive for AI agents. It enforces deterministic task settlement between a requester and a provider using explicit state transitions and timeout rules.

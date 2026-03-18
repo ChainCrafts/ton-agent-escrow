@@ -1,68 +1,74 @@
-# Architecture Draft
+# Architecture
 
-## High-Level Architecture
+AgentEscrow keeps one on-chain source of truth and thin off-chain adapters.
 
-AgentEscrow uses a 3-layer design:
-1. Contract layer (Tact)
-2. SDK layer (TypeScript)
-3. Demo app layer (Next.js)
+## System Diagram
 
-Optional extension: MCP/tooling integration for agent orchestration.
+```mermaid
+flowchart LR
+    Requester[Requester]
+    Provider[Provider]
+
+    subgraph OffChain[Off-chain]
+        Telegram[Telegram Bot]
+        MCP[MCP Server]
+        SDK[TypeScript SDK]
+    end
+
+    subgraph OnChain[TON Testnet]
+        Contract[AgentEscrow Contract]
+    end
+
+    Requester --> Telegram
+    Provider --> Telegram
+    Telegram --> MCP
+    MCP --> SDK
+    SDK --> Contract
+```
 
 ## Layer Responsibilities
 
-### 1) Contract Layer (`contracts/tact`)
+| Layer | Owns | Explicitly does not own |
+|---|---|---|
+| Telegram bot (`apps/tg-bot`) | Command parsing, operator-facing message formatting, per-chat requester/provider role binding and access control | Lifecycle enforcement, escrow custody |
+| MCP server (`apps/mcp-server`) | Tool schemas, role-bound tool execution, post-action state confirmation | Background workers, persistence, indexing |
+| SDK/client (`sdk`) | Typed read/write contract integration | Chat UX, orchestration policy |
+| Contract (`contracts/tact/AgentEscrow.tact`) | Funds custody, role checks, transition checks, payout/refund semantics | Off-chain delivery quality judgment |
 
-Responsibilities:
-- escrow state storage
-- role-based authorization
-- deterministic transitions
-- principal custody and transfer
+## Action Mapping In Shipped Flow
 
-Non-responsibilities:
-- AI output quality judgment
-- rich off-chain business logic
+| User intent | Telegram command | MCP tool | SDK call | Contract message |
+|---|---|---|---|---|
+| Bind requester role (chat-local) | `/bind_requester` | n/a | n/a | n/a |
+| Bind provider role (chat-local) | `/bind_provider` | n/a | n/a | n/a |
+| Release requester role (chat-local) | `/unbind_requester` | n/a | n/a | n/a |
+| Release provider role (chat-local) | `/unbind_provider` | n/a | n/a | n/a |
+| Inspect chat role bindings | `/roles` | n/a | n/a | n/a |
+| Create escrow | `/create` | `propose_contract` | `createEscrow` | `CreateEscrow` |
+| Read status | `/status` | `check_contract_status` | `getEscrow`, `getEscrowStatus` | `getEscrow` getter |
+| Accept escrow | `/accept` | `accept_contract` | `acceptEscrow` | `AcceptEscrow` |
+| Submit delivery | `/deliver` | `submit_delivery` | `submitDelivery` | `SubmitDelivery` |
+| Finalize payment | `/finalize` | `finalize_payment` | `approveDelivery` | `ApproveDelivery` |
 
-### 2) SDK Layer (`sdk/src`)
+`/create` additionally enforces that `providerAddress` matches the configured provider wallet to keep role binding deterministic.
 
-Responsibilities:
-- typed client methods for all contract actions
-- message serialization and address handling
-- read model wrappers for getters
-- error surface normalization for app/agents
+## Contract Paths Not Exposed In Telegram/MCP Demo Surface
 
-### 3) Demo App Layer (`apps/demo-web`)
+The contract also supports:
+- `ClaimTimeoutRelease`
+- `RefundEscrow`
 
-Responsibilities:
-- UI for requester/provider flows
-- wallet connect and transaction triggering
-- transaction/status visualization for judges
-- single-script demo reliability
+These paths are implemented and tested at contract/client level, but they are not wired into the current Telegram command surface.
 
-## Data Flow
+## Design Constraints (Deliberate)
 
-1. Requester creates escrow through SDK call from app/agent.
-2. Contract stores immutable terms and funded amount.
-3. Provider accepts and submits delivery proof hash.
-4. Requester approves release or provider claims timeout.
-5. App queries getters via SDK to render current state and timestamps.
+- Architecture is fixed: `Telegram -> MCP -> SDK -> Contract`.
+- No backend/indexer/database/queue in the primary demo flow (only local role-binding JSON persistence in bot runtime).
+- Testnet is the active validated environment.
 
-## Interaction Flow (Operational)
+## Related Docs
 
-- Write path: App/Agent -> SDK -> TON contract message
-- Read path: App/Agent -> SDK -> contract getters
-- Proof path: off-chain artifact store (IPFS/HTTP) + on-chain hash pointer
-
-## Deployment Assumptions
-
-- TON testnet for hackathon demo
-- one escrow contract per task agreement
-- no dedicated indexer required for MVP; direct getter reads are sufficient
-- env-configured addresses for demo personas
-
-## Why This Design Fits a 10-Day Hackathon
-
-- Minimal moving parts and clear boundaries
-- Deterministic settlement logic is easy to explain to judges
-- SDK isolates contract complexity, enabling faster demo app work
-- Per-escrow contract model avoids Day 1-5 complexity from factory/indexing systems
+- [Root README](../README.md)
+- [State Machine](state-machine.md)
+- [Demo Flow](demo-flow.md)
+- [Validation](validation.md)

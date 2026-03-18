@@ -2,6 +2,14 @@ import 'dotenv/config';
 import TelegramBot from 'node-telegram-bot-api';
 import { createRuntime } from '@agent-escrow/mcp-server/src/runtime';
 import { executeTool, type ToolResult } from '@agent-escrow/mcp-server/src/tools';
+import {
+    AccessControl,
+    AccessControlError,
+    type ChatRoleBindings,
+    type EscrowRole,
+    resolveBindingsPath,
+} from './accessControl';
+import { assertProviderAddressMatchesRuntimeProvider, CommandGuardError } from './commandGuards';
 
 type Runtime = Awaited<ReturnType<typeof createRuntime>>;
 type ToolSuccess = Extract<ToolResult, { success: true }>;
@@ -18,6 +26,11 @@ const USAGE = {
     accept: 'Usage: /accept <escrowId>',
     deliver: 'Usage: /deliver <escrowId> <deliveryHash> <deliveryUri>',
     finalize: 'Usage: /finalize <escrowId>',
+    bindRequester: 'Usage: /bind_requester',
+    bindProvider: 'Usage: /bind_provider',
+    unbindRequester: 'Usage: /unbind_requester',
+    unbindProvider: 'Usage: /unbind_provider',
+    roles: 'Usage: /roles',
 } as const;
 
 const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
@@ -27,6 +40,7 @@ if (!token) {
 }
 
 const bot = new TelegramBot(token, { polling: true });
+const accessControl = new AccessControl(resolveBindingsPath());
 
 let runtimePromise: Promise<Runtime> | null = null;
 
@@ -57,6 +71,145 @@ function parseCommand(text: string | undefined): { command: string; args: string
         command,
         args: tokens.slice(1),
     };
+}
+
+function roleTitle(role: EscrowRole): string {
+    return role === 'requester' ? 'Requester' : 'Provider';
+}
+
+function roleBindCommand(role: EscrowRole): string {
+    return role === 'requester' ? '/bind_requester' : '/bind_provider';
+}
+
+function roleUnbindCommand(role: EscrowRole): string {
+    return role === 'requester' ? '/unbind_requester' : '/unbind_provider';
+}
+
+function readCommandUserId(msg: TelegramBot.Message): number {
+    const userId = msg.from?.id;
+    if (userId === undefined || !Number.isInteger(userId) || userId <= 0) {
+        throw new Error('Could not determine your Telegram user identity for this command.');
+    }
+    return userId;
+}
+
+function roleHolderSummary(bindings: ChatRoleBindings, role: EscrowRole, callerUserId: number): string {
+    const holder = role === 'requester' ? bindings.requesterUserId : bindings.providerUserId;
+    if (holder === null) {
+        return 'unbound';
+    }
+    return holder === callerUserId ? `${holder} (you)` : `${holder}`;
+}
+
+function bindingsCard(bindings: ChatRoleBindings, callerUserId: number): string {
+    return [
+        `<b>Requester</b>: <code>${escapeHtml(roleHolderSummary(bindings, 'requester', callerUserId))}</code>`,
+        `<b>Provider</b>: <code>${escapeHtml(roleHolderSummary(bindings, 'provider', callerUserId))}</code>`,
+    ].join('\n');
+}
+
+function describeAccessControlError(error: AccessControlError, role?: EscrowRole): string {
+    switch (error.code) {
+        case 'ROLE_NOT_BOUND':
+            return role
+                ? `No ${role} is bound in this chat. Bind it first with ${roleBindCommand(role)}.`
+                : 'No role binding exists yet for this action.';
+        case 'ROLE_FORBIDDEN':
+            return role
+                ? `Only the bound ${role} can run this command.`
+                : 'You are not authorized for this action.';
+        case 'ROLE_ALREADY_BOUND':
+            return role
+                ? `${roleTitle(role)} role is already bound to another user.`
+                : 'This role is already bound to another user.';
+        case 'ROLE_CONFLICT_SAME_USER':
+            return 'Requester and provider must be different users in the same chat.';
+        case 'ROLE_UNBIND_FORBIDDEN':
+            return role
+                ? `Only the currently bound ${role} can release this role.`
+                : 'Only the role holder can unbind this role.';
+        case 'STATUS_READ_FORBIDDEN':
+            return 'Status is restricted to bound requester/provider. Group admins are allowed as override.';
+        case 'BINDINGS_FILE_INVALID':
+            return `Role binding storage error: ${error.message}`;
+        default:
+            return error.message;
+    }
+}
+
+async function isGroupAdmin(msg: TelegramBot.Message): Promise<boolean> {
+    if (msg.chat.type !== 'group' && msg.chat.type !== 'supergroup') {
+        return false;
+    }
+    const userId = msg.from?.id;
+    if (userId === undefined || !Number.isInteger(userId) || userId <= 0) {
+        return false;
+    }
+
+    try {
+        const admins = await bot.getChatAdministrators(msg.chat.id);
+        return admins.some((admin) => admin.user.id === userId);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`[AdminCheck] chat=${msg.chat.id} failed: ${message}`);
+        return false;
+    }
+}
+
+async function ensureRoleAccess(msg: TelegramBot.Message, role: EscrowRole): Promise<boolean> {
+    const userId = readCommandUserId(msg);
+    try {
+        await accessControl.assertRole(msg.chat.id, userId, role);
+        return true;
+    } catch (error) {
+        if (!(error instanceof AccessControlError)) {
+            throw error;
+        }
+        const bindings = await accessControl.getChatBindings(msg.chat.id);
+        await sendHtml(
+            msg.chat.id,
+            [
+                '⛔ <b>Access Denied</b>',
+                DIVIDER,
+                escapeHtml(describeAccessControlError(error, role)),
+                '',
+                bindingsCard(bindings, userId),
+                '',
+                `Try <code>${roleBindCommand(role)}</code> or <code>/roles</code>.`,
+            ].join('\n'),
+        );
+        return false;
+    }
+}
+
+async function ensureStatusReadAccess(msg: TelegramBot.Message): Promise<boolean> {
+    const userId = readCommandUserId(msg);
+    const isAdmin = await isGroupAdmin(msg);
+    try {
+        await accessControl.assertStatusReader(msg.chat.id, userId, {
+            chatType: msg.chat.type,
+            isAdmin,
+        });
+        return true;
+    } catch (error) {
+        if (!(error instanceof AccessControlError)) {
+            throw error;
+        }
+        const bindings = await accessControl.getChatBindings(msg.chat.id);
+        await sendHtml(
+            msg.chat.id,
+            [
+                '⛔ <b>Status Access Denied</b>',
+                DIVIDER,
+                escapeHtml(describeAccessControlError(error)),
+                '',
+                bindingsCard(bindings, userId),
+                '',
+                'Use <code>/roles</code> to inspect bindings.',
+            ].join('\n'),
+        );
+        return false;
+    }
 }
 
 function escapeHtml(value: unknown): string {
@@ -180,6 +333,11 @@ function helpMessage(): string {
         '🚀 <b>AgentEscrow · Demo Bot</b>',
         'Thin Telegram surface over <b>MCP → SDK → TON Contract</b>.',
         '',
+        '🔐 <b>Access Model</b>',
+        'Roles are bound per chat and enforced before on-chain actions.',
+        `<code>/bind_requester</code> and <code>/bind_provider</code> claim roles for your Telegram user.`,
+        '<code>/status</code> is limited to bound roles (group admins also allowed).',
+        '',
         `🧭 <b>One-Minute Flow</b>`,
         `1) <code>/create &lt;provider&gt; &lt;amountTon&gt; &lt;taskType&gt; &lt;metadataHash&gt;</code>`,
         `2) <code>/accept &lt;escrowId&gt;</code>`,
@@ -194,6 +352,11 @@ function helpMessage(): string {
         `<code>/accept &lt;escrowId&gt;</code>`,
         `<code>/deliver &lt;escrowId&gt; &lt;deliveryHash&gt; &lt;deliveryUri&gt;</code>`,
         `<code>/finalize &lt;escrowId&gt;</code>`,
+        `<code>/bind_requester</code>`,
+        `<code>/bind_provider</code>`,
+        `<code>/unbind_requester</code>`,
+        `<code>/unbind_provider</code>`,
+        `<code>/roles</code>`,
     ].join('\n');
 }
 
@@ -210,9 +373,9 @@ function formatFailureCard(title: string, action: string, result: ToolFailure): 
     ].join('\n');
 }
 
-async function runTool(toolName: string, args: unknown): Promise<ToolResult> {
-    const runtime = await getRuntime();
-    return await executeTool(runtime, toolName, args);
+async function runTool(toolName: string, args: unknown, runtime?: Runtime): Promise<ToolResult> {
+    const activeRuntime = runtime ?? (await getRuntime());
+    return await executeTool(activeRuntime, toolName, args);
 }
 
 async function handleCommand(msg: TelegramBot.Message, handler: () => Promise<void>): Promise<void> {
@@ -245,10 +408,202 @@ bot.onText(/^\/(?:start|help)(?:@[\w_]+)?(?:\s+.*)?$/, async (msg) => {
     await sendHtml(msg.chat.id, helpMessage());
 });
 
+bot.onText(/^\/roles(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
+    void handleCommand(msg, async () => {
+        const parsed = parseCommand(msg.text);
+        if (!parsed || parsed.command !== '/roles') {
+            return;
+        }
+
+        const userId = readCommandUserId(msg);
+        const bindings = await accessControl.getChatBindings(msg.chat.id);
+        await sendHtml(
+            msg.chat.id,
+            [
+                '👥 <b>Chat Role Bindings</b>',
+                DIVIDER,
+                bindingsCard(bindings, userId),
+                '',
+                `<b>You</b>: <code>${escapeHtml(String(userId))}</code>`,
+                '',
+                'Manage roles with <code>/bind_requester</code>, <code>/bind_provider</code>, <code>/unbind_requester</code>, <code>/unbind_provider</code>.',
+            ].join('\n'),
+        );
+    });
+});
+
+bot.onText(/^\/bind_requester(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
+    void handleCommand(msg, async () => {
+        const parsed = parseCommand(msg.text);
+        if (!parsed || parsed.command !== '/bind_requester') {
+            return;
+        }
+
+        const userId = readCommandUserId(msg);
+        try {
+            const result = await accessControl.bindSelf(msg.chat.id, userId, 'requester');
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '🔐 <b>Requester Role Updated</b>',
+                    DIVIDER,
+                    result.changed
+                        ? 'You are now bound as requester in this chat.'
+                        : 'You are already the bound requester in this chat.',
+                    '',
+                    bindingsCard(result.bindings, userId),
+                ].join('\n'),
+            );
+        } catch (error) {
+            if (!(error instanceof AccessControlError)) {
+                throw error;
+            }
+            const bindings = await accessControl.getChatBindings(msg.chat.id);
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '⚠️ <b>Requester Bind Failed</b>',
+                    DIVIDER,
+                    escapeHtml(describeAccessControlError(error, 'requester')),
+                    '',
+                    bindingsCard(bindings, userId),
+                    '',
+                    `Use <code>${roleUnbindCommand('requester')}</code> if you currently hold this role.`,
+                ].join('\n'),
+            );
+        }
+    });
+});
+
+bot.onText(/^\/bind_provider(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
+    void handleCommand(msg, async () => {
+        const parsed = parseCommand(msg.text);
+        if (!parsed || parsed.command !== '/bind_provider') {
+            return;
+        }
+
+        const userId = readCommandUserId(msg);
+        try {
+            const result = await accessControl.bindSelf(msg.chat.id, userId, 'provider');
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '🔐 <b>Provider Role Updated</b>',
+                    DIVIDER,
+                    result.changed
+                        ? 'You are now bound as provider in this chat.'
+                        : 'You are already the bound provider in this chat.',
+                    '',
+                    bindingsCard(result.bindings, userId),
+                ].join('\n'),
+            );
+        } catch (error) {
+            if (!(error instanceof AccessControlError)) {
+                throw error;
+            }
+            const bindings = await accessControl.getChatBindings(msg.chat.id);
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '⚠️ <b>Provider Bind Failed</b>',
+                    DIVIDER,
+                    escapeHtml(describeAccessControlError(error, 'provider')),
+                    '',
+                    bindingsCard(bindings, userId),
+                    '',
+                    `Use <code>${roleUnbindCommand('provider')}</code> if you currently hold this role.`,
+                ].join('\n'),
+            );
+        }
+    });
+});
+
+bot.onText(/^\/unbind_requester(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
+    void handleCommand(msg, async () => {
+        const parsed = parseCommand(msg.text);
+        if (!parsed || parsed.command !== '/unbind_requester') {
+            return;
+        }
+
+        const userId = readCommandUserId(msg);
+        try {
+            const result = await accessControl.unbindSelf(msg.chat.id, userId, 'requester');
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '🔓 <b>Requester Role Released</b>',
+                    DIVIDER,
+                    'Requester role is now unbound in this chat.',
+                    '',
+                    bindingsCard(result.bindings, userId),
+                ].join('\n'),
+            );
+        } catch (error) {
+            if (!(error instanceof AccessControlError)) {
+                throw error;
+            }
+            const bindings = await accessControl.getChatBindings(msg.chat.id);
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '⚠️ <b>Requester Unbind Failed</b>',
+                    DIVIDER,
+                    escapeHtml(describeAccessControlError(error, 'requester')),
+                    '',
+                    bindingsCard(bindings, userId),
+                ].join('\n'),
+            );
+        }
+    });
+});
+
+bot.onText(/^\/unbind_provider(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
+    void handleCommand(msg, async () => {
+        const parsed = parseCommand(msg.text);
+        if (!parsed || parsed.command !== '/unbind_provider') {
+            return;
+        }
+
+        const userId = readCommandUserId(msg);
+        try {
+            const result = await accessControl.unbindSelf(msg.chat.id, userId, 'provider');
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '🔓 <b>Provider Role Released</b>',
+                    DIVIDER,
+                    'Provider role is now unbound in this chat.',
+                    '',
+                    bindingsCard(result.bindings, userId),
+                ].join('\n'),
+            );
+        } catch (error) {
+            if (!(error instanceof AccessControlError)) {
+                throw error;
+            }
+            const bindings = await accessControl.getChatBindings(msg.chat.id);
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '⚠️ <b>Provider Unbind Failed</b>',
+                    DIVIDER,
+                    escapeHtml(describeAccessControlError(error, 'provider')),
+                    '',
+                    bindingsCard(bindings, userId),
+                ].join('\n'),
+            );
+        }
+    });
+});
+
 bot.onText(/^\/create(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
     void handleCommand(msg, async () => {
         const parsed = parseCommand(msg.text);
         if (!parsed || parsed.command !== '/create') {
+            return;
+        }
+
+        if (!(await ensureRoleAccess(msg, 'requester'))) {
             return;
         }
 
@@ -269,6 +624,27 @@ bot.onText(/^\/create(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
         const nowSec = Math.floor(Date.now() / 1000);
         const acceptDeadlineUnix = nowSec + DEFAULT_ACCEPT_WINDOW_SEC;
         const deliveryDeadlineUnix = nowSec + DEFAULT_DELIVERY_WINDOW_SEC;
+        const runtime = await getRuntime();
+
+        try {
+            assertProviderAddressMatchesRuntimeProvider(providerAddress, runtime.providerAddress);
+        } catch (error) {
+            if (!(error instanceof CommandGuardError)) {
+                throw error;
+            }
+            await sendHtml(
+                msg.chat.id,
+                [
+                    '⚠️ <b>Create Blocked</b>',
+                    DIVIDER,
+                    escapeHtml(error.message),
+                    '',
+                    `<b>Expected provider wallet</b>: <code>${escapeHtml(runtime.providerAddress)}</code>`,
+                    'Use the configured provider wallet to preserve requester/provider identity binding.',
+                ].join('\n'),
+            );
+            return;
+        }
 
         await sendHtml(msg.chat.id, '⏳ <b>Submitting escrow proposal...</b>');
         const result = await runTool('propose_contract', {
@@ -279,7 +655,7 @@ bot.onText(/^\/create(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
             approvalTimeoutSec: DEFAULT_APPROVAL_TIMEOUT_SEC,
             taskType,
             metadataHash,
-        });
+        }, runtime);
 
         if (!result.success) {
             await sendHtml(msg.chat.id, formatFailureCard('Create Failed', 'propose_contract', result));
@@ -324,6 +700,10 @@ bot.onText(/^\/status(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
                     `<code>${escapeHtml(USAGE.status)}</code>`,
                 ].join('\n'),
             );
+            return;
+        }
+
+        if (!(await ensureStatusReadAccess(msg))) {
             return;
         }
 
@@ -381,6 +761,10 @@ bot.onText(/^\/accept(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
             return;
         }
 
+        if (!(await ensureRoleAccess(msg, 'provider'))) {
+            return;
+        }
+
         const [escrowId] = parsed.args;
         if (!escrowId) {
             await sendHtml(
@@ -421,6 +805,10 @@ bot.onText(/^\/deliver(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
     void handleCommand(msg, async () => {
         const parsed = parseCommand(msg.text);
         if (!parsed || parsed.command !== '/deliver') {
+            return;
+        }
+
+        if (!(await ensureRoleAccess(msg, 'provider'))) {
             return;
         }
 
@@ -473,6 +861,10 @@ bot.onText(/^\/finalize(?:@[\w_]+)?(?:\s+.*)?$/, (msg) => {
             return;
         }
 
+        if (!(await ensureRoleAccess(msg, 'requester'))) {
+            return;
+        }
+
         const [escrowId] = parsed.args;
         if (!escrowId) {
             await sendHtml(
@@ -512,4 +904,4 @@ bot.on('polling_error', (error) => {
     console.error(`[Polling Error] ${error.message}`);
 });
 
-console.log('Telegram AgentEscrow Bot started (thin shell over MCP).');
+console.log(`Telegram AgentEscrow Bot started (thin shell over MCP). bindings=${accessControl.storagePath}`);

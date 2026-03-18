@@ -22,3 +22,4 @@ Session.vim
 .emacs/
 .helix/
 .env
+apps/tg-bot/data/role-bindings.json

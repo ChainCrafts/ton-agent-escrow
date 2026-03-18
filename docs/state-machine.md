@@ -1,80 +1,69 @@
 # Escrow State Machine
 
-## State Definitions
+The contract state machine is the settlement source of truth.
 
-- `Created`: escrow deployed and funded by requester; awaiting provider acceptance.
-- `Accepted`: provider accepted; awaiting delivery proof.
-- `Delivered`: delivery proof submitted; awaiting requester approval or timeout claim.
-- `Completed`: funds released to provider (terminal).
-- `Refunded`: funds returned to requester (terminal).
-- `Disputed`: reserved for future extension only (not active in MVP transitions).
+## State Diagram
 
-## Allowed Transitions (MVP)
+```mermaid
+stateDiagram-v2
+    [*] --> Created : CreateEscrow
+    Created --> Accepted : AcceptEscrow
+    Accepted --> Delivered : SubmitDelivery
+    Delivered --> Completed : ApproveDelivery
+    Delivered --> Completed : ClaimTimeoutRelease
+    Created --> Refunded : RefundEscrow
+    Accepted --> Refunded : RefundEscrow
+    Completed --> [*]
+    Refunded --> [*]
+```
 
-1. `Created -> Accepted`
-   - actor: Provider
-   - condition: `now <= acceptanceDeadline`
+## Transition Rules
 
-2. `Accepted -> Delivered`
-   - actor: Provider
-   - condition: `now <= deliveryDeadline`, valid `deliveryHash`
+| From | To | Contract message | Caller | Key condition |
+|---|---|---|---|---|
+| `[*]` | `Created` | `CreateEscrow` | Requester | valid params and locked amount after reserve |
+| `Created` | `Accepted` | `AcceptEscrow` | Provider | `now <= acceptDeadline` |
+| `Accepted` | `Delivered` | `SubmitDelivery` | Provider | `now <= deliveryDeadline`, non-empty `deliveryUri`, `deliveryHash > 0` |
+| `Delivered` | `Completed` | `ApproveDelivery` | Requester | requester-only approval |
+| `Delivered` | `Completed` | `ClaimTimeoutRelease` | Provider | `now > deliveredAt + approvalTimeout` |
+| `Created` | `Refunded` | `RefundEscrow` | Requester | `now > acceptDeadline` |
+| `Accepted` | `Refunded` | `RefundEscrow` | Requester | `now > deliveryDeadline` |
 
-3. `Delivered -> Completed`
-   - actor: Requester
-   - action: `approveDelivery`
+## Create-Time Guardrails
 
-4. `Delivered -> Completed`
-   - actor: Provider
-   - condition: `now > deliveredAt + approvalTimeout`
-   - action: `claimTimeoutRelease`
+`CreateEscrow` enforces:
+- requester and provider are different addresses
+- locked amount after gas reserve is at least `0.1 TON`
+- `acceptDeadline` is in the future
+- `deliveryDeadline > acceptDeadline`
+- `approvalTimeout > 0` and `<= 30 days`
+- non-empty `taskType` and `metadataHash`
 
-5. `Created -> Refunded`
-   - actor: Requester
-   - condition: `now > acceptanceDeadline`
-   - action: `refundExpired`
+## Rejected Paths (Examples)
 
-6. `Accepted -> Refunded`
-   - actor: Requester
-   - condition: `now > deliveryDeadline`
-   - action: `refundExpired`
+- requester trying to accept
+- provider trying to finalize
+- submit before accept
+- finalize before delivery
+- accept after acceptance deadline
+- submit after delivery deadline
+- transitions out of terminal states
 
-## Forbidden Transitions
+## Bounce Recovery Behavior
 
-- Any transition out of `Completed`
-- Any transition out of `Refunded`
-- `Created -> Delivered`
-- `Created -> Completed`
-- `Accepted -> Completed` (without delivery in MVP)
-- Any transition into `Disputed` in MVP implementation
+The contract has explicit bounced-message recovery:
+- bounced payout transfer (`Completed`) reverts status back to `Delivered`
+- bounced refund transfer (`Refunded`) restores the previous pre-refund status
 
-## Actor Permissions by State
+## Demo Surface vs Full Contract Surface
 
-### Requester
-- `Created`: no state change except waiting or eventual refund after deadline
-- `Accepted`: can call `refundExpired` only after `deliveryDeadline`
-- `Delivered`: can call `approveDelivery`
+Current Telegram + MCP flow exposes role binding (`/bind_requester`, `/bind_provider`) plus
+`Create -> Accept -> Deliver -> Finalize`.
+Timeout and refund transitions exist on-chain but are not wired into Telegram commands.
 
-### Provider
-- `Created`: can call `acceptEscrow`
-- `Accepted`: can call `submitDeliveryProof`
-- `Delivered`: can call `claimTimeoutRelease` only after timeout
+## Related Docs
 
-### Contract
-- Enforces all sender checks
-- Enforces deadline/timeout checks
-- Executes exact principal transfer on terminal transition
-
-## Terminal States
-
-- `Completed`
-- `Refunded`
-
-Both are terminal and immutable.
-
-## Timeout Behaviors
-
-- Acceptance timeout: requester can recover funds if provider never accepts in time.
-- Delivery timeout: requester can recover funds if provider accepted but did not deliver in time.
-- Approval timeout: provider can settle if requester does not respond after delivery.
-
-No subjective evaluation is used; all timeout logic is deterministic.
+- [Architecture](architecture.md)
+- [Demo Flow](demo-flow.md)
+- [Validation](validation.md)
+- [Contract Source](../contracts/tact/AgentEscrow.tact)

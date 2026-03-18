@@ -1,63 +1,36 @@
-# AgentEscrow Deployment Record
+# Deployment (Canonical Testnet)
 
-## Project
+## Active Deployment
 
-- Name: AgentEscrow
-- Environment: testnet
+- **Network**: `testnet`
+- **Contract Address**: `kQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_Onk5`
+- **Deployment date**: `2026-03-15`
 
-## Canonical Deployment
+Source of truth:
+- `sdk/src/config/contracts.ts` (`AGENT_ESCROW_DEPLOYMENTS.testnet`)
 
-- Contract address source: `sdk/src/config/contracts.ts` -> `AGENT_ESCROW_DEPLOYMENTS.testnet.address`
-- Explorer URL source: `sdk/src/config/contracts.ts` -> `AGENT_ESCROW_DEPLOYMENTS.testnet.tonviewerUrl`
-- Deploy script: `deployAgentEscrow.ts`
-- Deployment date: `2026-03-15`
-- Wallet used: `Tonkeeper / kQD0Fx2XmbJME9W8pZfRNUraYhBzTa0v3kp8_aqma6s623h4`
-  - Source: recovered from local TonConnect state in `temp/testnet/tonconnect.json`
+## Resolution Order
 
-## Source Of Truth
+Runtime address selection follows:
+1. `AGENT_ESCROW_ADDRESS` env override (if set)
+2. canonical deployment in `sdk/src/config/contracts.ts`
 
-From this deployment onward, the contract address/interface are treated as frozen for SDK/demo integration unless a critical redeploy is required.
+## Verification Checklist
 
-## Address References In Repo
+- contract address in `sdk/src/config/contracts.ts` matches intended testnet deployment
+- `.env` overrides are intentional (or unset)
+- MCP and Telegram demos point to the same contract address
+- validation matrix runs against this deployment
 
-- Root env vars: `.env`
-- Env template: `.env.example`
-- Canonical network registry: `sdk/src/config/contracts.ts`
-- SDK deployment resolver/helpers: `sdk/src/deployment.ts`
-- Demo app deployment source: `apps/demo-web/lib/agentEscrowConfig.ts`
-- This record: `docs/deployment.md`
-
-The configured demo baseline is now the canonical `testnet` entry in `sdk/src/config/contracts.ts`.
-SDK examples use `getAgentEscrowAddress('testnet')`, and Blueprint scripts resolve via `scripts/_agentEscrowSmoke.ts` -> `sdk/src/deployment.ts`.
-
-## Deploy Command
-
-Command pattern is inferred from the Blueprint script layout (`scripts/deployAgentEscrow.ts`) and package scripts:
+## Optional Deploy Command
 
 ```bash
 npx blueprint run deployAgentEscrow --testnet --tonconnect --tonviewer
 ```
 
-## Post-Deploy Verification
+Use redeploy only if there is a critical contract issue.
 
-1. Open the Tonviewer URL from `sdk/src/config/contracts.ts` (`AGENT_ESCROW_DEPLOYMENTS.testnet.tonviewerUrl`) and confirm deployment on `testnet`.
-2. Confirm local `.env` overrides are set only if you intentionally want to override canonical defaults (`.env.example` leaves address/url empty by design).
-3. Confirm canonical testnet deployment is set in `sdk/src/config/contracts.ts`.
-4. Confirm SDK reads deployment values from `sdk/src/deployment.ts` (`getAgentEscrowDeployment` / `getAgentEscrowAddress`).
-5. Confirm Blueprint scripts resolve through `scripts/_agentEscrowSmoke.ts` and target the same configured address by default.
-6. Confirm demo app reads deployment values from `apps/demo-web/lib/agentEscrowConfig.ts`.
+## Related Docs
 
-## Smoke Test Scripts (Blueprint)
-
-Run from repo root:
-
-1. Create escrow:
-   `npx blueprint run createEscrow --testnet --tonconnect --tonviewer -- <providerAddress>`
-2. Provider accepts:
-   `npx blueprint run acceptEscrow --testnet --tonconnect --tonviewer -- <escrowId>`
-3. Provider submits delivery:
-   `npx blueprint run submitDelivery --testnet --tonconnect --tonviewer -- <escrowId> demo-proof-hash-001 https://example.com/proofs/demo-proof.json`
-4. Requester approves:
-   `npx blueprint run approveDelivery --testnet --tonconnect --tonviewer -- <escrowId>`
-5. Read escrow:
-   `npx blueprint run getEscrow --testnet --tonconnect --tonviewer -- <escrowId>`
+- [Validation](validation.md)
+- [Root README](../README.md)

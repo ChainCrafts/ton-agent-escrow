@@ -18,7 +18,7 @@ Lifecycle enforcement lives on-chain. Off-chain layers stay intentionally thin.
 | Contract | `contracts/tact/AgentEscrow.tact` | Custody, role checks, state transitions, payout/refund logic |
 | SDK | `sdk` | Typed read/write client over the deployed contract |
 | MCP server | `apps/mcp-server` | Tool layer for create/read/accept/deliver/finalize |
-| Telegram bot | `apps/tg-bot` | Demo command UI over MCP tools |
+| Telegram bot | `apps/tg-bot` | Demo command UI over MCP tools with per-chat role binding and access control |
 | Validation evidence | `docs/validation*.md` + `docs/validation-artifacts/latest-mcp-lifecycle.json` | Committed TON testnet lifecycle proof |
 
 ## Why TON + Telegram
@@ -81,6 +81,8 @@ sequenceDiagram
     participant SDK as SDK
     participant Contract as TON Contract
 
+    Note over Requester,Provider: Per-chat role binding: /bind_requester and /bind_provider
+
     Requester->>Telegram: /create provider amount taskType metadataHash
     Telegram->>MCP: propose_contract
     MCP->>SDK: createEscrow
@@ -119,11 +121,13 @@ Latest committed matrix run was generated at `2026-03-17T20:25:11.052Z`.
 
 ## 60-Second Demo Flow
 
-1. `/create <providerAddress> <amountTon> <taskType> <metadataHash>` -> `Created`
-2. `/accept <escrowId>` -> `Accepted`
-3. `/deliver <escrowId> <deliveryHash> <deliveryUri>` -> `Delivered`
-4. `/finalize <escrowId>` -> `Completed`
-5. `/status <escrowId>` -> full on-chain record snapshot
+1. `/bind_requester` (requester operator) -> requester role bound in current chat
+2. `/bind_provider` (provider operator) -> provider role bound in current chat
+3. `/create <providerAddress> <amountTon> <taskType> <metadataHash>` -> `Created`
+4. `/accept <escrowId>` -> `Accepted`
+5. `/deliver <escrowId> <deliveryHash> <deliveryUri>` -> `Delivered`
+6. `/finalize <escrowId>` -> `Completed`
+7. `/status <escrowId>` -> full on-chain record snapshot
 
 ## Run Commands (Exact)
 
@@ -142,6 +146,9 @@ Set required values:
 - `AGENT_ESCROW_REQUESTER_MNEMONIC`
 - `AGENT_ESCROW_PROVIDER_MNEMONIC`
 - `TELEGRAM_BOT_TOKEN`
+
+Optional:
+- `AGENT_ESCROW_BINDINGS_PATH` (override default `apps/tg-bot/data/role-bindings.json`)
 
 Then run:
 
@@ -174,12 +181,18 @@ agent-escrow/
 - No backend/indexer/database/queue/relayer in the shipped flow.
 - Validation evidence is testnet; no mainnet claims.
 - Telegram/MCP paths cover create/read/accept/deliver/finalize; timeout/refund are contract-level paths.
+- Telegram role binding is per-chat and persisted in a local JSON file (no external auth service).
 
 <details>
-<summary>Telegram command to contract action mapping</summary>
+<summary>Telegram command mapping</summary>
 
 | Telegram command | MCP tool | SDK call | Contract message |
 |---|---|---|---|
+| `/bind_requester` | n/a (bot-local) | n/a | n/a |
+| `/bind_provider` | n/a (bot-local) | n/a | n/a |
+| `/unbind_requester` | n/a (bot-local) | n/a | n/a |
+| `/unbind_provider` | n/a (bot-local) | n/a | n/a |
+| `/roles` | n/a (bot-local) | n/a | n/a |
 | `/create` | `propose_contract` | `createEscrow` | `CreateEscrow` |
 | `/status` | `check_contract_status` | `getEscrow` + `getEscrowStatus` | `getEscrow` getter |
 | `/accept` | `accept_contract` | `acceptEscrow` | `AcceptEscrow` |

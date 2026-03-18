@@ -1,127 +1,47 @@
-# AgentEscrow SDK v1
+# AgentEscrow SDK
 
-TypeScript SDK for interacting with the AgentEscrow TON smart contract without handling raw message plumbing.
+TypeScript integration layer for the AgentEscrow contract.
 
-## What it provides
+## API Surface
 
-- Strong types for escrow records and action params
-- Clean `AgentEscrowClient` wrapper over generated Tact contract bindings
-- Read helpers for escrow count/state/details
-- Write helpers for full lifecycle actions:
-  - `createEscrow`
-  - `acceptEscrow`
-  - `submitDelivery`
-  - `approveDelivery`
-  - `claimTimeoutRelease`
-  - `refundEscrow`
-- Example scripts for common flows
+| API | Current methods |
+|---|---|
+| `createAgentEscrowSdk` / `AgentEscrowSdk` facade | `createEscrow`, `acceptEscrow`, `submitDelivery`, `approveDelivery`, `getEscrow`, `getEscrowStatus`, `getEscrowCount` |
+| `AgentEscrowClient` (lower-level) | facade methods plus `claimTimeoutRelease`, `refundEscrow` |
 
-## Package layout
+Use the facade for the Telegram/MCP happy path. Use `AgentEscrowClient` if you need timeout/refund writes directly.
 
-```text
-sdk/
-  src/
-    index.ts
-    config/
-      contracts.ts
-    client.ts
-    contract.ts
-    deployment.ts
-    types.ts
-    errors.ts
-    utils.ts
-    read.ts
-    write.ts
-  examples/
-    create-escrow.ts
-    accept-and-deliver.ts
-    settle-approve.ts
-    settle-timeout.ts
-    refund-expired.ts
-  package.json
-  tsconfig.json
-  README.md
-```
-
-## Build / typecheck
-
-From repo root:
+## Build and Typecheck
 
 ```bash
-npx tsc -p sdk/tsconfig.json --noEmit
-npx tsc -p sdk/tsconfig.json
+npm --prefix sdk run typecheck
+npm --prefix sdk run build
 ```
 
-## Initialization
-
-You need:
-- a TON `ContractProvider`
-- a `Sender` for write calls
+## Minimal Usage (Facade)
 
 ```ts
-import { AgentEscrowClient, getAgentEscrowAddress } from './src';
+import { createAgentEscrowSdk, getAgentEscrowAddress } from '@agent-escrow/sdk';
 
-const client = AgentEscrowClient.fromAddress(
-  getAgentEscrowAddress('testnet'),
-  provider,
-  { sender }
-);
+const sdk = createAgentEscrowSdk({
+  network: 'testnet',
+  address: getAgentEscrowAddress('testnet'),
+  contractProvider,
+  sender,
+});
 ```
 
-Canonical network deployments are defined in `src/config/contracts.ts` (currently testnet + mainnet placeholder).
+## Deployment Resolution
 
-Deployment values are resolved from env first and fall back to the configured network deployment via `src/deployment.ts`:
-- `AGENT_ESCROW_ADDRESS`
-- `AGENT_ESCROW_NETWORK`
-- `AGENT_ESCROW_DEPLOY_SCRIPT`
-- `AGENT_ESCROW_DEPLOY_DATE`
-- `AGENT_ESCROW_TONVIEWER_URL`
-- `AGENT_ESCROW_DEPLOY_WALLET`
+Address/network resolution order:
+1. env overrides (`AGENT_ESCROW_ADDRESS`, `AGENT_ESCROW_NETWORK`)
+2. canonical config in `src/config/contracts.ts`
 
-Helper examples:
-- `getAgentEscrowAddress()` -> env-aware default network address (default network is `testnet`)
-- `getAgentEscrowAddress('testnet')` -> explicit testnet address path for demos/examples
+Helpers are in `src/deployment.ts`.
 
-You can switch sender per role (requester/provider):
+## Related Docs
 
-```ts
-const requesterClient = client.withSender(requesterSender);
-const providerClient = client.withSender(providerSender);
-```
-
-## Public API
-
-### Reads
-
-- `getEscrowCount(): Promise<bigint>`
-- `getEscrow(escrowId): Promise<EscrowRecord>`
-- `getEscrowStatus(escrowId): Promise<EscrowStatus>`
-
-### Writes
-
-- `createEscrow(params, options?)`
-  - `params.amount` is attached TON lock value
-- `acceptEscrow(escrowId, options?)`
-- `submitDelivery({ escrowId, deliveryHash, deliveryUri }, options?)`
-- `approveDelivery(escrowId | { escrowId }, options?)`
-- `claimTimeoutRelease(escrowId | { escrowId }, options?)`
-- `refundEscrow(escrowId | { escrowId }, options?)`
-
-Each write returns an `AgentEscrowActionResult` with:
-- `action`
-- `escrowId` (when available)
-- `attachedValue`
-- `rawResult` (provider-specific send result)
-
-## Notes / assumptions
-
-- SDK maps on-chain status codes to readable enum values.
-- Client-side validation is lightweight and mirrors obvious contract checks (positive IDs, non-empty delivery proof fields, deadline ordering, etc.).
-- Contract-level validation remains the source of truth.
-- `createEscrow` returns latest escrow count as `escrowId` best-effort hint after send.
-
-## Current limitations
-
-- No event indexing/history APIs in v1
-- No batch or pagination APIs (contract exposes single-escrow getters)
-- No MCP wrapper in this package yet (SDK is designed so MCP can wrap it cleanly)
+- [Root README](../README.md)
+- [Architecture](../docs/architecture.md)
+- [State Machine](../docs/state-machine.md)
+- [Validation](../docs/validation.md)
