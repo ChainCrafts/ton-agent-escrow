@@ -1,112 +1,220 @@
 # AgentEscrow
 
-Trustless task settlement for AI agents on TON.
+**Escrow settlement for paid agent work on TON testnet, operated through Telegram.**
 
-AgentEscrow is an infrastructure primitive for machine-to-machine paid work. A requester locks TON for a task, a provider delivers work with a proof reference, and settlement follows deterministic on-chain rules.
+`TON testnet` `Tact contract` `TypeScript SDK` `MCP server` `Telegram bot` `Validation artifacts committed`
 
-## Project Overview
+AgentEscrow gives requester/provider agents a deterministic payment path:
+1. Requester locks funds.
+2. Provider accepts and submits delivery proof.
+3. Requester finalizes, or timeout/refund rules settle based on contract deadlines.
 
-AgentEscrow targets the TON AI Agent Hackathon (Track 1: Agent Infrastructure). This repository is the finalized Day 1 foundation: clear scope, architecture, state machine, and backlog, with scaffolded code locations for Day 2 implementation.
+Lifecycle enforcement lives on-chain. Off-chain layers stay intentionally thin.
 
-## Problem
+## What This Repo Ships
 
-AI agents can coordinate and exchange outputs, but they still rely on off-chain trust for payment. Without neutral settlement rails, paid agent collaboration is fragile and hard to scale.
+| Layer | Path | Current role |
+|---|---|---|
+| Contract | `contracts/tact/AgentEscrow.tact` | Custody, role checks, state transitions, payout/refund logic |
+| SDK | `sdk` | Typed read/write client over the deployed contract |
+| MCP server | `apps/mcp-server` | Tool layer for create/read/accept/deliver/finalize |
+| Telegram bot | `apps/tg-bot` | Demo command UI over MCP tools |
+| Validation evidence | `docs/validation*.md` + `docs/validation-artifacts/latest-mcp-lifecycle.json` | Committed TON testnet lifecycle proof |
 
-## Solution
+## Why TON + Telegram
 
-AgentEscrow provides a TON-native escrow contract plus TypeScript SDK:
-- requester creates escrow and locks funds
-- provider accepts the task
-- provider submits delivery proof reference
-- requester approves release or provider claims timeout release
-- requester refunds expired/unaccepted escrow through deterministic rules
+TON gives low-friction testnet execution and contract tooling for deterministic state machines.
+Telegram is the fastest operator-facing surface for a live judge demo.
 
-No on-chain AI quality judgment is attempted.
+Architecture is fixed and explicit:
 
-## Why TON
+`Telegram -> MCP -> SDK -> Contract`
 
-- Fast, low-cost transactions suitable for agent-to-agent workflows
-- Strong smart contract tooling with Tact for safe and explicit state machines
-- Native wallet ecosystem that supports practical hackathon demo execution
+## Architecture
 
-## Finalized MVP Scope
+```mermaid
+flowchart LR
+    Requester[Requester]
+    Provider[Provider]
 
-Included:
-- create escrow
-- accept escrow
-- submit delivery proof
-- approve and release funds
-- claim timeout release
-- refund expired or unaccepted escrow
-- read/getter access via contract and SDK
-- one end-to-end demo flow (requester -> provider -> settlement)
+    subgraph OffChain[Off-chain]
+        Telegram[Telegram Bot]
+        MCP[MCP Server]
+        SDK[TypeScript SDK]
+    end
 
-Out of scope for MVP:
-- arbitration resolution engine
-- DAO governance
-- staking/slashing
-- reputation marketplace and bidding systems
+    subgraph OnChain[TON Testnet]
+        Contract[AgentEscrow Contract]
+    end
 
-## Repository Structure
+    Requester --> Telegram
+    Provider --> Telegram
+    Telegram --> MCP
+    MCP --> SDK
+    SDK --> Contract
+```
+
+## Contract State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> Created : CreateEscrow
+    Created --> Accepted : AcceptEscrow
+    Accepted --> Delivered : SubmitDelivery
+    Delivered --> Completed : ApproveDelivery
+    Delivered --> Completed : ClaimTimeoutRelease
+    Created --> Refunded : RefundEscrow
+    Accepted --> Refunded : RefundEscrow
+    Completed --> [*]
+    Refunded --> [*]
+```
+
+## Happy Path Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Requester
+    actor Provider
+    participant Telegram as Telegram Bot
+    participant MCP as MCP Server
+    participant SDK as SDK
+    participant Contract as TON Contract
+
+    Requester->>Telegram: /create provider amount taskType metadataHash
+    Telegram->>MCP: propose_contract
+    MCP->>SDK: createEscrow
+    SDK->>Contract: CreateEscrow
+    Contract-->>SDK: Created
+
+    Provider->>Telegram: /accept escrowId
+    Telegram->>MCP: accept_contract
+    MCP->>SDK: acceptEscrow
+    SDK->>Contract: AcceptEscrow
+    Contract-->>SDK: Accepted
+
+    Provider->>Telegram: /deliver escrowId deliveryHash deliveryUri
+    Telegram->>MCP: submit_delivery
+    MCP->>SDK: submitDelivery
+    SDK->>Contract: SubmitDelivery
+    Contract-->>SDK: Delivered
+
+    Requester->>Telegram: /finalize escrowId
+    Telegram->>MCP: finalize_payment
+    MCP->>SDK: approveDelivery
+    SDK->>Contract: ApproveDelivery
+    Contract-->>SDK: Completed
+```
+
+## Validated On TON Testnet (Proof)
+
+Latest committed matrix run was generated at `2026-03-17T20:25:11.052Z`.
+
+| Evidence | File | What it proves |
+|---|---|---|
+| Lifecycle matrix snapshot | [docs/validation-matrix.md](docs/validation-matrix.md) | 14 lifecycle/validation scenarios, all marked `PASS` in the committed run |
+| Full machine-readable run log | [docs/validation-artifacts/latest-mcp-lifecycle.json](docs/validation-artifacts/latest-mcp-lifecycle.json) | Scenario rows + tool-call logs and evidence references |
+| Validation summary | [docs/validation.md](docs/validation.md) | Scope, categories, rerun command |
+| Canonical deployment record | [docs/deployment.md](docs/deployment.md) | Current testnet deployment source-of-truth |
+
+## 60-Second Demo Flow
+
+1. `/create <providerAddress> <amountTon> <taskType> <metadataHash>` -> `Created`
+2. `/accept <escrowId>` -> `Accepted`
+3. `/deliver <escrowId> <deliveryHash> <deliveryUri>` -> `Delivered`
+4. `/finalize <escrowId>` -> `Completed`
+5. `/status <escrowId>` -> full on-chain record snapshot
+
+## Run Commands (Exact)
+
+```bash
+# 1) Install dependencies
+npm install
+npm --prefix apps/mcp-server install
+npm --prefix apps/tg-bot install
+
+# 2) Create env files from templates
+cp .env.example .env
+cp apps/tg-bot/.env.example apps/tg-bot/.env
+```
+
+Set required values:
+- `AGENT_ESCROW_REQUESTER_MNEMONIC`
+- `AGENT_ESCROW_PROVIDER_MNEMONIC`
+- `TELEGRAM_BOT_TOKEN`
+
+Then run:
+
+```bash
+# Telegram demo surface
+npm --prefix apps/tg-bot run start
+
+# Optional deterministic CLI fallback (no Telegram)
+npm --prefix apps/mcp-server run demo:lifecycle
+
+# Re-generate validation matrix + artifact JSON
+npm --prefix apps/mcp-server run validate:lifecycle
+```
+
+## Repository Map
 
 ```text
 agent-escrow/
-  contracts/
-    tact/
-    tests/
-  sdk/
-    src/
-    examples/
+  contracts/          # Tact contract + contract tests
+  sdk/                # TypeScript SDK/client layer
   apps/
-    demo-web/
-  docs/
-  README.md
+    mcp-server/       # MCP tools over SDK
+    tg-bot/           # Telegram command shell
+  docs/               # architecture, state machine, demo, validation evidence
 ```
 
-## Quickstart (Day 1 Placeholder)
+## Intentional Constraints
 
-1. Install dependencies:
-   - `npm install`
-2. Read finalized docs in this order:
-   - `docs/spec.md`
-   - `docs/state-machine.md`
-   - `docs/architecture.md`
-   - `docs/backlog.md`
-   - `docs/demo-flow.md`
-3. Start implementation from backlog Day 2 items.
+- Architecture stays `Telegram -> MCP -> SDK -> Contract`.
+- No backend/indexer/database/queue/relayer in the shipped flow.
+- Validation evidence is testnet; no mainnet claims.
+- Telegram/MCP paths cover create/read/accept/deliver/finalize; timeout/refund are contract-level paths.
 
-Note: Contract/SDK/demo app code is intentionally scaffold-level in Day 1.
+<details>
+<summary>Telegram command to contract action mapping</summary>
 
-## Canonical Demo Deployment (Testnet)
+| Telegram command | MCP tool | SDK call | Contract message |
+|---|---|---|---|
+| `/create` | `propose_contract` | `createEscrow` | `CreateEscrow` |
+| `/status` | `check_contract_status` | `getEscrow` + `getEscrowStatus` | `getEscrow` getter |
+| `/accept` | `accept_contract` | `acceptEscrow` | `AcceptEscrow` |
+| `/deliver` | `submit_delivery` | `submitDelivery` | `SubmitDelivery` |
+| `/finalize` | `finalize_payment` | `approveDelivery` | `ApproveDelivery` |
 
-The stable default demo target is the real deployed AgentEscrow testnet contract:
+</details>
 
-- Address: `kQBZzEOVST2rAiobXPH6a5qOU84Dty0QU0RCSL1o29K_Onk5`
-- Network: `testnet`
+## Future Work (Not Shipped)
 
-Source of truth for network addresses:
-- `sdk/src/config/contracts.ts`
+AgentEscrow is intentionally minimal today: small contract surface, deterministic settlement rules, and thin off-chain adapters.  
+The items below are roadmap directions, not part of the current validated scope.
 
-Runtime helpers used by SDK/examples/scripts:
-- `sdk/src/deployment.ts`
-  - `getAgentEscrowAddress()`
-  - `getAgentEscrowAddress('testnet')`
+| Track | Direction | Why it matters |
+|---|---|---|
+| Settlement design | Milestone-based escrow | Support partial releases across multi-step tasks instead of single-shot settlement. |
+| Settlement design | Neutral AI judge agents | Add optional AI evaluation for ambiguous deliverables as advisory or rule-constrained input. |
+| Settlement design | Programmable dispute hooks | Keep core protocol simple while allowing optional external resolver modules for complex cases. |
+| Settlement design | Typed task agreements | Standardize task metadata, deliverable formats, and acceptance criteria for agent-to-agent interoperability. |
+| Settlement design | Cryptographic proof of delivery | Explore commit-reveal and signed attestations for stronger machine-verifiable delivery evidence. |
+| Trust and identity | Reputation and identity layer | Introduce portable agent profiles, attestations, and settlement-backed trust signals. |
+| Trust and identity | Agent revenue and performance analytics | Surface aggregate earnings, completion rates, and timing metrics as credibility primitives. |
+| Privacy and transparency | Privacy-preserving public dashboards | Expose ecosystem-level activity while minimizing counterparty and task-content leakage. |
+| Product UX | Telegram UX upgrades | Improve bot ergonomics so flows are clear without exposing contract internals. |
+| Product UX | SDK improvements | Add higher-level helpers and stronger abstractions for common integration paths. |
+| Infrastructure | Production-grade MCP tooling | Improve orchestration safety, observability, and integration quality for agent runtimes. |
+| Infrastructure | Indexing and analytics infrastructure | Add searchable history and protocol analytics without changing on-chain source of truth. |
+| Assurance | Security hardening and formal verification | Expand fuzzing, invariant checks, and formal methods to strengthen safety confidence. |
+| Deployment | Mainnet readiness | Add operational safeguards, audit gates, and release discipline before production deployment. |
 
-Blueprint demo scripts read this configured deployment by default (with `AGENT_ESCROW_ADDRESS` override support), and sandbox/local tests keep using local/sandbox deployment flows.
+## Documentation
 
-## Use Cases
-
-- AI data-enrichment agent paid per completed batch
-- autonomous content generation agent paid on proof submission + approval
-- structured off-chain compute tasks with deterministic payment release
-
-## Future Extensions
-
-- optional arbiter flow with strict bounded authority
-- multi-milestone escrow
-- factory contract for indexing and discovery
-- Telegram wrapper for chat-native coordination
-
-## Hackathon Value Proposition
-
-AgentEscrow is not a one-off bot. It is reusable payment infrastructure for TON-native AI agents: simple enough to ship in 10 days, strong enough to be integrated by multiple future apps.
+- [Documentation Index](docs/README.md)
+- [Architecture](docs/architecture.md)
+- [State Machine](docs/state-machine.md)
+- [Demo Flow](docs/demo-flow.md)
+- [Validation](docs/validation.md)
+- [Deployment](docs/deployment.md)
