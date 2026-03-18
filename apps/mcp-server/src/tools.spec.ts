@@ -68,6 +68,9 @@ describe('MCP tool state guards', () => {
         }
         expect(result.error.code).toBe('INVALID_STATE_TRANSITION');
         expect(result.error.message).toContain('accept_contract requires escrow status=Created');
+        expect(result.action).toBe('accept_contract');
+        expect(result.summary).toContain('accept_contract failed');
+        expect(result.error.retryable).toBe(false);
         expect(acceptEscrow).not.toHaveBeenCalled();
     });
 
@@ -81,6 +84,9 @@ describe('MCP tool state guards', () => {
         }
         expect(result.error.code).toBe('INVALID_STATE_TRANSITION');
         expect(result.error.message).toContain('finalize_payment requires escrow status=Delivered');
+        expect(result.action).toBe('finalize_payment');
+        expect(result.summary).toContain('finalize_payment failed');
+        expect(result.error.retryable).toBe(false);
         expect(approveDelivery).not.toHaveBeenCalled();
     });
 });

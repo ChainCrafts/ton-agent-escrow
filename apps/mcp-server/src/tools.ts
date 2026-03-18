@@ -20,6 +20,17 @@ export interface ToolDefinition {
     inputSchema: Record<string, unknown>;
 }
 
+type ToolActionName =
+    | 'propose_contract'
+    | 'check_contract_status'
+    | 'accept_contract'
+    | 'submit_delivery'
+    | 'finalize_payment';
+
+type ToolActorRole = 'requester' | 'provider' | 'reader';
+
+type NextSuggestedAction = ToolActionName | null;
+
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         name: 'propose_contract',
@@ -54,18 +65,31 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
 ];
 
-export type ToolResult =
-    | {
-          success: true;
-          [key: string]: unknown;
-      }
-    | {
-          success: false;
-          error: {
-              code: string;
-              message: string;
-          };
-      };
+type ToolSuccessResult = {
+    success: true;
+    action: ToolActionName;
+    actorRole: ToolActorRole;
+    summary: string;
+    contractAddress: string;
+    escrowId?: string;
+    status?: EscrowStatus;
+    nextSuggestedAction?: NextSuggestedAction;
+    [key: string]: unknown;
+};
+
+type ToolFailureResult = {
+    success: false;
+    action?: ToolActionName;
+    escrowId?: string;
+    summary?: string;
+    error: {
+        code: string;
+        message: string;
+        retryable?: boolean;
+    };
+};
+
+export type ToolResult = ToolSuccessResult | ToolFailureResult;
 
 type EscrowSnapshot = {
     status: EscrowStatus;
@@ -146,6 +170,44 @@ function buildPostState(snapshot: EscrowSnapshot): Record<string, unknown> {
     return {
         status: snapshot.status,
         escrow: formatEscrowRecord(snapshot.escrow),
+    };
+}
+
+function nextSuggestedActionForStatus(status: EscrowStatus): NextSuggestedAction {
+    switch (status) {
+        case EscrowStatus.Created:
+            return 'accept_contract';
+        case EscrowStatus.Accepted:
+            return 'submit_delivery';
+        case EscrowStatus.Delivered:
+            return 'finalize_payment';
+        case EscrowStatus.Completed:
+        case EscrowStatus.Refunded:
+            return null;
+        case EscrowStatus.Unknown:
+        default:
+            return 'check_contract_status';
+    }
+}
+
+function buildSuccessEnvelope(params: {
+    action: ToolActionName;
+    actorRole: ToolActorRole;
+    contractAddress: string;
+    summary: string;
+    escrowId?: bigint;
+    status?: EscrowStatus;
+    nextSuggestedAction?: NextSuggestedAction;
+}): ToolSuccessResult {
+    return {
+        success: true,
+        action: params.action,
+        actorRole: params.actorRole,
+        contractAddress: params.contractAddress,
+        escrowId: params.escrowId?.toString(),
+        status: params.status,
+        nextSuggestedAction: params.nextSuggestedAction,
+        summary: params.summary,
     };
 }
 
@@ -264,13 +326,54 @@ function resolveCreatedEscrowId(actionEscrowId: bigint | undefined, countBefore:
     );
 }
 
-function formatError(error: unknown, fallbackCode = 'INTERNAL_ERROR'): ToolResult {
+function inferRetryable(code: string, message: string): boolean {
+    const nonRetryableCodes = new Set([
+        'VALIDATION_ERROR',
+        'INVALID_STATE_TRANSITION',
+        'INVALID_AMOUNT',
+        'INVALID_ADDRESS',
+        'INVALID_TIMEOUT',
+        'INVALID_DEADLINE',
+        'INVALID_ESCROW_ID',
+    ]);
+    if (nonRetryableCodes.has(code)) {
+        return false;
+    }
+
+    if (message.includes('httpStatus=429') || message.includes('Ratelimit exceed')) {
+        return true;
+    }
+
+    if (message.includes('Duplicate msg_seqno')) {
+        return true;
+    }
+
+    return true;
+}
+
+function formatError(
+    error: unknown,
+    context?: {
+        fallbackCode?: string;
+        action?: ToolActionName;
+        escrowId?: bigint;
+    },
+): ToolResult {
+    const fallbackCode = context?.fallbackCode ?? 'INTERNAL_ERROR';
+
     if (error instanceof ZodError) {
+        const message = error.issues.map((issue) => issue.message).join('; ');
         return {
             success: false,
+            action: context?.action,
+            escrowId: context?.escrowId?.toString(),
+            summary: context?.action
+                ? `${context.action} failed: ${message}`
+                : `Tool execution failed: ${message}`,
             error: {
                 code: 'VALIDATION_ERROR',
-                message: error.issues.map((issue) => issue.message).join('; '),
+                message,
+                retryable: false,
             },
         };
     }
@@ -301,25 +404,41 @@ function formatError(error: unknown, fallbackCode = 'INTERNAL_ERROR'): ToolResul
             responseStatus ? `httpStatus=${responseStatus}` : undefined,
             responseData ? `rpc=${responseData}` : undefined,
         ].filter((part) => part !== undefined);
+        const code = typeof errorCode === 'string' && errorCode.length > 0 ? errorCode : fallbackCode;
+        const message = messageParts.join(' | ');
         return {
             success: false,
+            action: context?.action,
+            escrowId: context?.escrowId?.toString(),
+            summary: context?.action
+                ? `${context.action} failed${context?.escrowId ? ` for escrow ${context.escrowId.toString()}` : ''}: ${message}`
+                : `Tool execution failed: ${message}`,
             error: {
-                code: typeof errorCode === 'string' && errorCode.length > 0 ? errorCode : fallbackCode,
-                message: messageParts.join(' | '),
+                code,
+                message,
+                retryable: inferRetryable(code, message),
             },
         };
     }
 
+    const message = String(error);
     return {
         success: false,
+        action: context?.action,
+        escrowId: context?.escrowId?.toString(),
+        summary: context?.action
+            ? `${context.action} failed${context?.escrowId ? ` for escrow ${context.escrowId.toString()}` : ''}: ${message}`
+            : `Tool execution failed: ${message}`,
         error: {
             code: fallbackCode,
-            message: String(error),
+            message,
+            retryable: inferRetryable(fallbackCode, message),
         },
     };
 }
 
 async function handleProposeContract(runtime: McpRuntime, args: unknown): Promise<ToolResult> {
+    let escrowId: bigint | undefined;
     try {
         const input = parseProposeContractInput(args);
         const countBefore = await runtime.readSdk.getEscrowCount();
@@ -334,12 +453,20 @@ async function handleProposeContract(runtime: McpRuntime, args: unknown): Promis
         });
         const countAfter = await waitForEscrowCountIncrement(runtime, countBefore);
         const resolvedEscrowId = resolveCreatedEscrowId(action.escrowId, countBefore, countAfter);
+        escrowId = resolvedEscrowId;
         const postState = await waitForEscrowStatus(runtime, resolvedEscrowId, EscrowStatus.Created);
+        const envelope = buildSuccessEnvelope({
+            action: 'propose_contract',
+            actorRole: 'requester',
+            contractAddress: runtime.contractAddress,
+            escrowId: resolvedEscrowId,
+            status: postState.status,
+            nextSuggestedAction: 'accept_contract',
+            summary: `Escrow ${resolvedEscrowId.toString()} created by requester.`,
+        });
 
         return {
-            success: true,
-            escrowId: resolvedEscrowId.toString(),
-            contractAddress: runtime.contractAddress,
+            ...envelope,
             txSummary: buildTxSummary(action, resolvedEscrowId),
             escrowIdResolution: {
                 countBefore: countBefore.toString(),
@@ -349,30 +476,47 @@ async function handleProposeContract(runtime: McpRuntime, args: unknown): Promis
             postState: buildPostState(postState),
         };
     } catch (error) {
-        return formatError(error, 'PROPOSE_CONTRACT_FAILED');
+        return formatError(error, {
+            fallbackCode: 'PROPOSE_CONTRACT_FAILED',
+            action: 'propose_contract',
+            escrowId,
+        });
     }
 }
 
 async function handleCheckContractStatus(runtime: McpRuntime, args: unknown): Promise<ToolResult> {
+    let escrowId: bigint | undefined;
     try {
         const input = parseCheckContractStatusInput(args);
+        escrowId = input.escrowId;
         const snapshot = await readEscrowSnapshot(runtime, input.escrowId);
 
         return {
-            success: true,
-            escrowId: input.escrowId.toString(),
-            status: snapshot.status,
+            ...buildSuccessEnvelope({
+                action: 'check_contract_status',
+                actorRole: 'reader',
+                contractAddress: runtime.contractAddress,
+                escrowId: input.escrowId,
+                status: snapshot.status,
+                nextSuggestedAction: nextSuggestedActionForStatus(snapshot.status),
+                summary: `Escrow ${input.escrowId.toString()} is currently ${snapshot.status}.`,
+            }),
             escrow: formatEscrowRecord(snapshot.escrow),
-            contractAddress: runtime.contractAddress,
         };
     } catch (error) {
-        return formatError(error, 'CHECK_CONTRACT_STATUS_FAILED');
+        return formatError(error, {
+            fallbackCode: 'CHECK_CONTRACT_STATUS_FAILED',
+            action: 'check_contract_status',
+            escrowId,
+        });
     }
 }
 
 async function handleSubmitDelivery(runtime: McpRuntime, args: unknown): Promise<ToolResult> {
+    let escrowId: bigint | undefined;
     try {
         const input = parseSubmitDeliveryInput(args);
+        escrowId = input.escrowId;
         await assertEscrowStatus(runtime, input.escrowId, EscrowStatus.Accepted, 'submit_delivery');
         const action = await runtime.providerSdk.submitDelivery({
             escrowId: input.escrowId,
@@ -380,58 +524,95 @@ async function handleSubmitDelivery(runtime: McpRuntime, args: unknown): Promise
             deliveryUri: input.deliveryUri,
         });
         const postState = await waitForEscrowStatus(runtime, input.escrowId, EscrowStatus.Delivered);
+        const envelope = buildSuccessEnvelope({
+            action: 'submit_delivery',
+            actorRole: 'provider',
+            contractAddress: runtime.contractAddress,
+            escrowId: input.escrowId,
+            status: postState.status,
+            nextSuggestedAction: 'finalize_payment',
+            summary: `Delivery submitted for escrow ${input.escrowId.toString()}.`,
+        });
 
         return {
-            success: true,
-            escrowId: input.escrowId.toString(),
-            contractAddress: runtime.contractAddress,
+            ...envelope,
             txSummary: buildTxSummary(action),
             postState: buildPostState(postState),
         };
     } catch (error) {
-        return formatError(error, 'SUBMIT_DELIVERY_FAILED');
+        return formatError(error, {
+            fallbackCode: 'SUBMIT_DELIVERY_FAILED',
+            action: 'submit_delivery',
+            escrowId,
+        });
     }
 }
 
 async function handleAcceptContract(runtime: McpRuntime, args: unknown): Promise<ToolResult> {
+    let escrowId: bigint | undefined;
     try {
         const input = parseAcceptContractInput(args);
+        escrowId = input.escrowId;
         await assertEscrowStatus(runtime, input.escrowId, EscrowStatus.Created, 'accept_contract');
         const action = await runtime.providerSdk.acceptEscrow({
             escrowId: input.escrowId,
         });
         const postState = await waitForEscrowStatus(runtime, input.escrowId, EscrowStatus.Accepted);
+        const envelope = buildSuccessEnvelope({
+            action: 'accept_contract',
+            actorRole: 'provider',
+            contractAddress: runtime.contractAddress,
+            escrowId: input.escrowId,
+            status: postState.status,
+            nextSuggestedAction: 'submit_delivery',
+            summary: `Escrow ${input.escrowId.toString()} accepted by provider.`,
+        });
 
         return {
-            success: true,
-            escrowId: input.escrowId.toString(),
-            contractAddress: runtime.contractAddress,
+            ...envelope,
             txSummary: buildTxSummary(action),
             postState: buildPostState(postState),
         };
     } catch (error) {
-        return formatError(error, 'ACCEPT_CONTRACT_FAILED');
+        return formatError(error, {
+            fallbackCode: 'ACCEPT_CONTRACT_FAILED',
+            action: 'accept_contract',
+            escrowId,
+        });
     }
 }
 
 async function handleFinalizePayment(runtime: McpRuntime, args: unknown): Promise<ToolResult> {
+    let escrowId: bigint | undefined;
     try {
         const input = parseFinalizePaymentInput(args);
+        escrowId = input.escrowId;
         await assertEscrowStatus(runtime, input.escrowId, EscrowStatus.Delivered, 'finalize_payment');
         const action = await runtime.requesterSdk.approveDelivery({
             escrowId: input.escrowId,
         });
         const postState = await waitForEscrowStatus(runtime, input.escrowId, EscrowStatus.Completed);
+        const envelope = buildSuccessEnvelope({
+            action: 'finalize_payment',
+            actorRole: 'requester',
+            contractAddress: runtime.contractAddress,
+            escrowId: input.escrowId,
+            status: postState.status,
+            nextSuggestedAction: 'check_contract_status',
+            summary: `Escrow ${input.escrowId.toString()} finalized and marked Completed.`,
+        });
 
         return {
-            success: true,
-            escrowId: input.escrowId.toString(),
-            contractAddress: runtime.contractAddress,
+            ...envelope,
             txSummary: buildTxSummary(action),
             postState: buildPostState(postState),
         };
     } catch (error) {
-        return formatError(error, 'FINALIZE_PAYMENT_FAILED');
+        return formatError(error, {
+            fallbackCode: 'FINALIZE_PAYMENT_FAILED',
+            action: 'finalize_payment',
+            escrowId,
+        });
     }
 }
 
@@ -450,9 +631,11 @@ export async function executeTool(runtime: McpRuntime, toolName: string, args: u
         default:
             return {
                 success: false,
+                summary: `Unsupported tool call: ${toolName}`,
                 error: {
                     code: 'UNKNOWN_TOOL',
                     message: `Unsupported tool: ${toolName}`,
+                    retryable: false,
                 },
             };
     }

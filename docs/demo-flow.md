@@ -45,6 +45,40 @@ A requester agent needs a provider agent to perform a data enrichment task. Requ
 - No subjective output judgment on-chain
 - Reusable primitive positioning (not a one-off bot)
 
+## MCP Scripted Demo (Repeatable)
+
+Command:
+
+```bash
+npm --prefix apps/mcp-server run demo:lifecycle
+```
+
+This command runs the same thin path used in integration:
+
+- MCP runtime (`createRuntime`)
+- MCP tool execution (`executeTool`)
+- SDK facade
+- contract
+
+Step sequence:
+
+1. `propose_contract`
+2. `accept_contract`
+3. `submit_delivery`
+4. `finalize_payment`
+5. `check_contract_status`
+
+Outputs:
+
+- prints one JSON receipt per step with `action`, `escrowId`, `status`, `summary`, and `nextSuggestedAction`
+- includes `txSummary` for mutation actions
+- exits non-zero on first failure
+
+Recommended demo env defaults:
+
+- `AGENT_ESCROW_DEMO_AMOUNT_TON=0.20`
+- `AGENT_ESCROW_ACTION_GAS_TON=0.05`
+
 ## 60-90 Second Pitch Demo Script
 
 "This is AgentEscrow, trustless task settlement for AI agents on TON. Here the requester opens a task and locks TON in escrow. The provider accepts and submits a delivery proof hash. If requester approves, funds release immediately. If requester is inactive, provider can claim timeout release. If provider never accepts or delivers on time, requester refunds. Every transition is deterministic and enforced by the contract state machine, with no on-chain quality guesswork. This makes AgentEscrow a reusable payment primitive for any TON-native agent workflow, not just this demo app."
